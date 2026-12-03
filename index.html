@@ -138,6 +138,9 @@ label.check{display:flex;gap:8px;align-items:center;font-weight:400;margin:0}
 .fb{border-left:4px solid var(--border);padding:8px 12px;margin:10px 0;background:var(--soft);border-radius:0 10px 10px 0}
 .fb.ok{border-color:var(--good)}.fb.no{border-color:var(--bad)}
 .sol{font-weight:600}
+.offers{margin:8px 0 10px;padding-left:20px}.offers li{margin:2px 0}
+.selfend{align-self:end;margin-bottom:14px}
+td.bad{color:var(--bad)}
 
 /* operate + report */
 .ops,.report,.center,.research{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -236,8 +239,12 @@ const C = {
   MERCH_CASE: 12, MERCH_CASE_COST: 72,
   DEF_FOOD: 9, DEF_MERCH: 15,
   PATH_COST: 500,
-  MAX_GUESTS: 9999          // gate limit keeps guest counts at four digits
+  MAX_GUESTS: 9999,         // gate limit keeps guest counts at four digits
+  PEAK_SHARE: 0.08,         // at the busiest time, the line holds 8% of the day's riders for that ride
+  WAIT_OK: 60               // guests get unhappy when a wait passes 60 minutes
 };
+const SUPPLIERS = ['Snack Co.', 'Food Hub', 'Park Pantry', 'Big Bite Supply', 'Fresh Cart Foods'];
+const PACK_SIZES = [24, 25, 30, 32, 36, 40, 45, 48];
 const ZONES = {
   start: { x0: 0, x1: 13, y0: 4, y1: 13 },
   north: { name: 'North field', x0: 0, x1: 13, y0: 0, y1: 3, price: [8, 12] },   // price per plot in $1,000s → randomized ×250
@@ -360,6 +367,29 @@ function crewsNeeded(st) {
 function decorCount(st) { return st.objects.filter(o => CATALOG[o.type].cat === 'decor').length; }
 
 /* ---------- simulation ---------- */
+/* Lines and waits: the busiest-time line is a share of the day's riders;
+   wait = rides needed to clear the line (rounded up) × minutes per ride. */
+function peakLine(want) { return Math.round(want * C.PEAK_SHARE); }
+function waitMinutes(line, cap, cycle) { return line > 0 && cap > 0 ? Math.ceil(line / cap) * cycle : 0; }
+/* Food supplier offers. Same offers all day (seeded by park + day).
+   Level 3 adds a delivery fee per pack, so the cheaper-looking deal may not be cheaper. */
+function supplierOffers(st, day, tier) {
+  const rng = seeded(hashStr(st.id + ':food:' + day));
+  const r = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const names = SUPPLIERS.slice(); const n1 = names.splice(Math.floor(rng() * names.length), 1)[0], n2 = names[Math.floor(rng() * names.length)];
+  const sizes = PACK_SIZES.slice(); const s1 = sizes.splice(Math.floor(rng() * sizes.length), 1)[0], s2 = sizes[Math.floor(rng() * sizes.length)];
+  let u1 = r(4, 8), u2 = r(4, 8); while (u2 === u1) u2 = r(4, 8);
+  const a = { name: n1, size: s1, price: u1 * s1, fee: 0, unit: u1 }, b = { name: n2, size: s2, price: u2 * s2, fee: 0, unit: u2 };
+  if (tier >= 3) {
+    // the supplier with the lower pack price per meal adds a fee per pack
+    const low = a.unit < b.unit ? a : b, other = low === a ? b : a;
+    let k = r(1, 2); if (low.unit + k === other.unit) k = k === 1 ? 2 : 1;
+    low.fee = k * low.size; low.unit = low.unit + k;
+  }
+  return [a, b];
+}
+const packCost = o => o.price + o.fee;
+function cheaperOffer(offers) { return offers[0].unit <= offers[1].unit ? 0 : 1; }
 function ridePrice(st, o) { const p = st.prices.ride[o.type]; return Number.isFinite(p) ? p : CATALOG[o.type].price; }
 function priceFactor(price, fair) { return clamp(1.5 - 0.5 * price / Math.max(1, fair), 0.25, 1.4); }
 function parkScore(st, R) {
@@ -390,7 +420,8 @@ function demandModel(st, G, event) {
     let f = st.prices.model === 'ppr' ? clamp(1.4 - 0.4 * ridePrice(st, o) / d.price, 0.2, 1.4) : 1;
     if (d.water && event) f *= event.water;
     const want = Math.min(G * 2, Math.round(G * W * s.appeal / totalAppeal * f));
-    return { id: o.id, o, want };
+    const line = peakLine(want);
+    return { id: o.id, o, want, line, wait: waitMinutes(line, s.cap, s.cycle) };
   });
   const foods = st.objects.filter(o => CATALOG[o.type].cat === 'food' && R.has(o.id));
   const shops = st.objects.filter(o => CATALOG[o.type].cat === 'shop' && R.has(o.id));
@@ -430,8 +461,9 @@ function simulateDay(st, today) {
     capDay = Math.floor(capDay * staffFactor);
     const riders = Math.min(r.want, capDay);
     const price = st.prices.model === 'ppr' ? ridePrice(st, r.o) : 0;
-    return { id: r.id, name: r.o.name, emoji: CATALOG[r.o.type].emoji, want: r.want, capDay, riders, price, revenue: riders * price, broken };
+    return { id: r.id, name: r.o.name, emoji: CATALOG[r.o.type].emoji, want: r.want, capDay, riders, price, revenue: riders * price, broken, line: r.line, wait: r.wait, cap: s.cap, cycle: s.cycle };
   });
+  const maxWait = rows.reduce((m, r) => Math.max(m, r.wait), 0);
   const foodCap = Math.floor(dm.foodCap * staffFactor), shopCap = Math.floor(dm.shopCap * staffFactor);
   const mealsSold = Math.max(0, Math.min(dm.mealWant, foodCap, st.inv.meals));
   const merchSold = Math.max(0, Math.min(dm.merchWant, shopCap, st.inv.merch));
@@ -464,6 +496,7 @@ function simulateDay(st, today) {
     ['Decorations', Math.round(Math.min(decorCount(st), 30) / 2)],
     ['Ride variety', Math.min(types, 8) * 2],
     ['Ride lines', -Math.round(30 * unmetRide)],
+    ['Wait times', maxWait <= 30 ? 3 : maxWait <= C.WAIT_OK ? 0 : maxWait <= 90 ? -2 : -4],
     ['Food', -Math.round(15 * unmetFood)],
     ['Restrooms', G > dm.restCap ? -Math.round(12 * (1 - dm.restCap / Math.max(1, G))) : 0],
     ['Staffing', -Math.round(15 * (1 - staffFactor))],
@@ -475,16 +508,20 @@ function simulateDay(st, today) {
   const target = clamp(parts.reduce((s, p) => s + p[1], 0), 5, 100);
   const newHappy = Math.round(st.happiness + (target - st.happiness) * 0.6);
   const notes = [];
+  rows.filter(r => r.wait > C.WAIT_OK).forEach(r => notes.push(`The wait for ${r.name} reached ${r.wait} minutes (${fmt(r.line)} guests in line, ${r.cap} riders every ${r.cycle} minutes). Guests get unhappy after ${C.WAIT_OK} minutes. An upgrade or a second ride would shorten it.`));
   rows.filter(r => r.want > r.riders).forEach(r => notes.push(`${fmt(r.want - r.riders)} guests gave up waiting for ${r.name}. More capacity, an upgrade, or more staff would help.`));
-  if (st.inv.meals < dm.mealWant && mealsSold === st.inv.meals) notes.push(`You ran out of food supplies. ${fmt(dm.mealWant - mealsSold)} meals went unsold.`);
-  else if (foodCap < dm.mealWant) notes.push(`Food stands couldn’t serve everyone. ${fmt(dm.mealWant - mealsSold)} guests didn’t get food.`);
+  const foodUnit = Number.isFinite(today.foodUnit) ? today.foodUnit : null;
+  if (foodUnit !== null && st.prices.food <= foodUnit && mealsSold > 0) notes.push(`Each meal cost you $${foodUnit}, but you sold meals for $${st.prices.food}. Charge more than your cost to make money on food.`);
+  if (foodCap < dm.mealWant && mealsSold === foodCap) notes.push(`Your food stands can only serve ${fmt(foodCap)} meals a day, but guests wanted ${fmt(dm.mealWant)}. Build more food stands so more guests can eat.`);
+  else if (st.inv.meals < dm.mealWant && mealsSold === st.inv.meals) notes.push(`You ran out of food supplies. ${fmt(dm.mealWant - mealsSold)} more meals could have sold.`);
   if (merchSold < Math.min(dm.merchWant, shopCap) && merchSold === st.inv.merch) notes.push(`Your shops ran out of gifts. ${fmt(Math.min(dm.merchWant, shopCap) - merchSold)} more could have sold. Order gift cases before opening.`);
   if (G > dm.restCap) notes.push(`Restrooms can handle ${fmt(dm.restCap)} guests, but ${fmt(G)} came.`);
   if (staffFactor < 1) notes.push(`You scheduled ${scheduled} staff but needed ${required}. Everything ran slower.`);
   if (pf < 0.6) notes.push('Guests felt admission was too expensive for what your park offers.');
   if (broke) notes.push(`${broke.name} broke down and ran half the day. Repairs cost ${money(repairs)}.`);
   return { day: today.day, event: ev, eventRide: broke ? broke.name : null, guests: G, rows, income, expenses, totalIn, totalOut, profit, cashChange,
-    mealsSold, merchSold, mealWant: dm.mealWant, merchWant: dm.merchWant, staff: { scheduled, required, crews, gsNeed },
+    mealsSold, merchSold, mealWant: dm.mealWant, merchWant: dm.merchWant, staff: { scheduled, required, crews, gsNeed }, maxWait,
+    food: foodUnit !== null ? { unit: foodUnit, price: st.prices.food, supplier: today.foodSupplier || '' } : null,
     happiness: { before: st.happiness, target, after: newHappy, parts }, notes };
 }
 
@@ -504,6 +541,8 @@ const SKILLS = {
   div_drop: { std: '5.NR.2.2', label: 'Remainders: only complete groups' },
   div_leftover: { std: '5.NR.2.2', label: 'Remainders: what’s left over' },
   div_breakeven: { std: '5.NR.2.2', label: 'Break-even sales' },
+  div_wait: { std: '5.NR.2.2', label: 'Ride wait times' },
+  div_unit: { std: '5.NR.2.2', label: 'Cost of one (comparing deals)' },
   expr_eval: { std: '5.NR.5.1', label: 'Evaluate expressions' },
   expr_write: { std: '5.NR.5.1', label: 'Write expressions' },
   expr_parens: { std: '5.NR.5.1', label: 'Place parentheses' },
@@ -525,7 +564,9 @@ const MIS = {
   l2r: 'Worked left to right instead of following order of operations',
   ignored_grouping: 'Ignored parentheses or brackets',
   missing_numbers: 'Expression left out numbers from the problem',
-  constraint: 'Plan didn’t meet every condition'
+  constraint: 'Plan didn’t meet every condition',
+  picked_higher: 'Found a cost of one, but chose the more expensive deal',
+  ignored_fee: 'Left out an extra fee before dividing'
 };
 
 /* number parsing: accepts 1,234 · $1,234 · 1234.00 · 1234 dollars */
@@ -912,6 +953,10 @@ GEN.open_strategies = t => {
   };
 };
 
+const WAIT_RIDES = [['Comet coaster', 24, 3], ['Pirate ship', 36, 6], ['Bumper arena', 20, 5], ['Log flume', 16, 3], ['Teacup twirl', 32, 4], ['Sky swing', 28, 4]];
+GEN.div_wait = t => { const [n, cap, cyc] = pick(WAIT_RIDES); const line = ri(Math.max(150, cap * 8), 1400); return PARK.lines(`the ${n}`, line, cap, cyc, t, Math.round(cap * 1.25)); };
+GEN.div_unit = t => PARK.deal(supplierOffers({ id: 'cc' + Math.random() }, 0, t), t);
+
 /* park-context decision problems (numbers come from the live simulation) */
 const PARK = {
   staff(G, crews, tier) {
@@ -925,20 +970,73 @@ const PARK = {
       hints: ['Two parts: guest services, then crews.', `${fmt(G)} ÷ ${C.GS_RATIO} = ${Math.floor(G / C.GS_RATIO)} R${r}. Round up if there’s a remainder.`, `${gs} guest-services workers + ${crews} crew.`],
       solution: `${fmt(G)} ÷ ${C.GS_RATIO} → ${gs}; ${gs} + ${crews} = ${total}`, detect: v => same(v, gs) ? 'first_step' : divMis(v - crews, G, C.GS_RATIO, 'ceil') });
   },
-  supplies(expected, stock, tier) {
-    const short = expected - stock, cases = Math.ceil(short / C.MEAL_CASE);
-    if (tier < 3) return numProblem({ skill: 'div_roundup', tier, unit: 'cases', answer: cases, steps: tier === 2 ? [short] : [],
-      text: tier === 1 ? `Your stands will need ${fmt(short)} more meals than you have in stock. Food supplies come in cases of ${C.MEAL_CASE} meals. How many cases should you order?`
-        : `Your stands expect to sell ${fmt(expected)} meals today. You have ${fmt(stock)} meals in stock. Supplies come in cases of ${C.MEAL_CASE}. How many cases should you order so you don’t run out?`,
-      hints: tier === 1 ? [`${fmt(short)} ÷ ${C.MEAL_CASE}.`, 'Can you buy part of a case?', `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE}.`]
-        : ['How many more meals do you need beyond what you have?', `${fmt(expected)} − ${fmt(stock)} = ${fmt(short)}.`, `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE}.`],
-      solution: `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE} → ${cases} cases`, detect: v => divMis(v, short, C.MEAL_CASE, 'ceil') });
-    const cost = cases * C.MEAL_CASE_COST;
-    const p = numProblem({ skill: 'div_roundup', tier, unit: 'dollars', answer: cost, steps: [short, cases],
-      text: `Your stands expect to sell ${fmt(expected)} meals, and you have ${fmt(stock)} in stock. Supplies come in cases of ${C.MEAL_CASE} meals that cost $${C.MEAL_CASE_COST} each. How much will the order cost if you buy just enough full cases?`,
-      hints: ['Three steps: meals still needed, cases, then cost.', `${fmt(short)} meals ÷ ${C.MEAL_CASE} → round up.`, `${cases} cases × $${C.MEAL_CASE_COST}.`],
-      solution: `${fmt(short)} ÷ ${C.MEAL_CASE} → ${cases} cases; ${cases} × $${C.MEAL_CASE_COST} = $${fmt(cost)}`, detect: v => mulMis(v, cases, C.MEAL_CASE_COST) });
-    p.cases = cases; return p;
+  supplies(expected, stock, tier, pack) {
+    const pk = pack || { name: 'Your supplier', size: C.MEAL_CASE, price: C.MEAL_CASE_COST, fee: 0 };
+    const S = pk.size, P = packCost(pk), who = pk.name;
+    const short = expected - stock, packs = Math.ceil(short / S), q = Math.floor(short / S), r = short % S;
+    if (tier < 3) return numProblem({ skill: 'div_roundup', tier, unit: 'packs', answer: packs, steps: tier === 2 ? [short] : [],
+      text: tier === 1 ? `Your stands will need ${fmt(short)} more meals than you have in stock. ${who} sells meals in packs of ${S}. How many packs should you order so you don’t run out?`
+        : `Your stands expect to sell ${fmt(expected)} meals today. You have ${fmt(stock)} meals in stock. ${who} sells meals in packs of ${S}. How many packs should you order so you don’t run out?`,
+      hints: tier === 1 ? [`${fmt(short)} ÷ ${S}.`, 'Can you buy part of a pack?', `${fmt(short)} ÷ ${S} = ${q} R${r}.`]
+        : ['How many more meals do you need beyond what you have?', `${fmt(expected)} − ${fmt(stock)} = ${fmt(short)}.`, `${fmt(short)} ÷ ${S} = ${q} R${r}.`],
+      solution: `${fmt(short)} ÷ ${S} = ${q} R${r}${r ? ' → ' + packs : ''} packs`, detect: v => divMis(v, short, S, 'ceil') });
+    const cost = packs * P;
+    const p = numProblem({ skill: 'div_roundup', tier, unit: 'dollars', answer: cost, steps: [short, packs],
+      text: `Your stands expect to sell ${fmt(expected)} meals, and you have ${fmt(stock)} in stock. ${who} sells packs of ${S} meals for $${P} a pack${pk.fee ? ' (delivery included)' : ''}. How much will the order cost if you buy just enough full packs?`,
+      hints: ['Three steps: meals still needed, packs, then cost.', `${fmt(short)} meals ÷ ${S} → round up.`, `${packs} packs × $${P}.`],
+      solution: `${fmt(short)} ÷ ${S} → ${packs} packs; ${packs} × $${P} = $${fmt(cost)}`, detect: v => mulMis(v, packs, P) });
+    p.cases = packs; return p;
+  },
+  /* cost of one meal from food supplier offers */
+  deal(offers, tier) {
+    const [a, b] = offers;
+    const desc = o => `<li><b>${esc(o.name)}</b>: ${o.size} meals for $${fmt(o.price)}${o.fee ? `, plus a $${o.fee} delivery fee on every pack` : ''}</li>`;
+    const show = `<ul class="offers">${desc(a)}${desc(b)}</ul>`;
+    const countUp = o => [1, 2, 3].map(k => fmt(o.size * k)).join(', ');
+    if (tier === 1) return numProblem({ skill: 'div_unit', tier, unit: 'dollars', label: 'Cost of one meal ($)', answer: a.unit,
+      text: `Two food suppliers sent offers for today:${show}What does <b>one</b> meal cost from ${esc(a.name)}?`,
+      hints: [`The $${fmt(a.price)} is shared equally by ${a.size} meals.`, `Divide: ${fmt(a.price)} ÷ ${a.size}.`, `Count up by ${a.size}s: ${countUp(a)}… How many ${a.size}s make ${fmt(a.price)}?`],
+      solution: `$${fmt(a.price)} ÷ ${a.size} = $${a.unit} for one meal`,
+      detect: v => divMis(v, a.price, a.size, 'exact') });
+    const best = a.unit <= b.unit ? a : b, other = best === a ? b : a, feeSup = a.fee ? a : b.fee ? b : null;
+    const line = o => o.fee ? `$${fmt(o.price)} + $${o.fee} = $${fmt(packCost(o))}, and $${fmt(packCost(o))} ÷ ${o.size} = $${o.unit}` : `$${fmt(o.price)} ÷ ${o.size} = $${o.unit}`;
+    return numProblem({ skill: 'div_unit', tier, unit: 'dollars', label: 'Cost of one meal from the better deal ($)', answer: best.unit, steps: [other.unit], explain: tier === 3,
+      text: `Two food suppliers sent offers for today:${show}Which deal costs less for each meal? Type what <b>one</b> meal costs from the better deal.${tier === 3 ? ' Then explain how the delivery fee changed your thinking.' : ''}`,
+      hints: ['The packs are different sizes, so compare what ONE meal costs from each supplier.',
+        feeSup ? `${esc(feeSup.name)} adds $${feeSup.fee} to every pack. A pack really costs $${fmt(feeSup.price)} + $${feeSup.fee} = $${fmt(packCost(feeSup))}. Divide that by ${feeSup.size}.` : `${esc(a.name)}: ${fmt(a.price)} ÷ ${a.size}. ${esc(b.name)}: ${fmt(b.price)} ÷ ${b.size}.`,
+        `One meal from ${esc(a.name)} costs $${a.unit}. Now find ${esc(b.name)}’s cost and type the lower one.`],
+      solution: `${esc(a.name)}: ${line(a)}. ${esc(b.name)}: ${line(b)}. ${esc(best.name)} is the better deal at $${best.unit} a meal.`,
+      detect: v => same(v, other.unit) ? 'picked_higher' : (feeSup && same(v, feeSup.price / feeSup.size)) ? 'ignored_fee' : divMis(v, packCost(best), best.size, 'exact') });
+  },
+  /* ride line at the busiest time */
+  lines(name, line, cap, cycle, tier, upCap) {
+    const runs = Math.ceil(line / cap), q = Math.floor(line / cap), r = line % cap, wait = runs * cycle, N = esc(name);
+    const lead = `At the busiest time today, about ${fmt(line)} guests will be waiting in line for ${N}. It carries ${cap} riders each time it runs`;
+    const roundHint = r ? `${fmt(line)} ÷ ${cap} = ${q} R${r}. The ${r} guests left over still need a ride, so round up to ${runs}.` : `${fmt(line)} ÷ ${cap} = ${q}.`;
+    if (tier === 3 && upCap && upCap !== cap) {
+      const runsUp = Math.ceil(line / upCap), waitUp = runsUp * cycle, diff = wait - waitUp;
+      if (diff > 0) {
+        const p = numProblem({ skill: 'div_wait', tier, unit: 'minutes', answer: diff, steps: [wait, waitUp], explain: true,
+          text: `${lead}, and each ride takes ${cycle} minutes. An upgrade would let it carry ${upCap} riders each time. How many minutes shorter would the wait be for the last guest in line? Then explain whether you think the upgrade is worth it.`,
+          hints: ['Find the wait now, find the wait after the upgrade, then subtract.', `Now: ${fmt(line)} ÷ ${cap} → ${runs} rides, and ${runs} × ${cycle} = ${wait} minutes.`, `Upgraded: ${fmt(line)} ÷ ${upCap} → ${runsUp} rides. Multiply by ${cycle}, then subtract from ${wait}.`],
+          solution: `Now: ${runs} rides × ${cycle} = ${wait} minutes. Upgraded: ${runsUp} rides × ${cycle} = ${waitUp} minutes. ${wait} − ${waitUp} = ${diff} minutes shorter.`,
+          detect: () => null });
+        p.wait = wait; return p;
+      }
+    }
+    if (tier >= 2) {
+      const p = numProblem({ skill: 'div_wait', tier, unit: 'minutes', answer: wait, steps: [runs],
+        text: `${lead}, and each ride takes ${cycle} minutes. How many minutes will the last guest in that line wait?`,
+        hints: ['Two steps: how many times it must run, then how long that takes.', roundHint, `${runs} rides × ${cycle} minutes.`],
+        solution: `${fmt(line)} ÷ ${cap} = ${q}${r ? ' R' + r + ' → ' + runs : ''} rides; ${runs} × ${cycle} = ${wait} minutes`,
+        detect: v => (r && same(v, q * cycle)) ? 'floor_not_ceil' : mulMis(v, runs, cycle) });
+      p.wait = wait; return p;
+    }
+    const p = numProblem({ skill: 'div_wait', tier, unit: 'rides', answer: runs,
+      text: `${lead}. How many times must it run so that everyone in that line gets a ride?`,
+      hints: [`Each time it runs, ${cap} guests get on. How many groups of ${cap} are in ${fmt(line)}?`, `Divide ${fmt(line)} ÷ ${cap}. Estimate first: ${cap} × 10 = ${fmt(cap * 10)}.`, roundHint],
+      solution: `${fmt(line)} ÷ ${cap} = ${q}${r ? ` R${r}, so it runs ${runs} times` : ''}`, detect: v => divMis(v, line, cap, 'ceil') });
+    p.wait = wait; return p;
   },
   wages(staff, tier) {
     const a = staff * C.WAGE;
@@ -1030,6 +1128,17 @@ function summary(st) {
   return { by, mis, mastered, total: log.length };
 }
 
+/* teacher PIN scrambler: the game file stores only this scrambled form of the PIN.
+   It keeps the PIN out of plain sight; it is a light lock, not strong security. */
+function pinHash(pin) {
+  let h1 = 0x811c9dc5, h2 = 0x1b873593; const txt = 'park-tycoon-pin:' + String(pin).trim();
+  for (let round = 0; round < 2000; round++) {
+    for (let i = 0; i < txt.length; i++) { const c = txt.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 2246822507); }
+    h1 ^= h2 >>> 13; h2 ^= h1 >>> 11;
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
 /* save validation / repair */
 function freshPark(opts) {
   const o = opts || {};
@@ -1045,6 +1154,13 @@ function freshPark(opts) {
     time: { build: 0, manage: 0, math: 0, research: 0 }, achievements: {},
     research: { missions: {}, predictions: [] }, seenSkills: {}
   };
+}
+function validDeal(d) {
+  if (!d || !Array.isArray(d.offers) || d.offers.length !== 2) return null;
+  const offers = d.offers.map(o => ({ name: String(o && o.name || 'Supplier').slice(0, 30), size: Math.round(Number(o && o.size)), price: Math.round(Number(o && o.price)), fee: Math.round(Number(o && o.fee) || 0) }));
+  if (offers.some(o => !(o.size > 0 && o.size < 1000 && o.price > 0 && o.fee >= 0))) return null;
+  offers.forEach(o => { o.unit = (o.price + o.fee) / o.size; });
+  return { offers, chosen: d.chosen === 1 ? 1 : d.chosen === 0 ? 0 : null };
 }
 function validatePark(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('That isn’t a park save file.');
@@ -1084,8 +1200,9 @@ function validatePark(raw) {
   const T = s.today;
   out.today = (T && T.day === out.day && Array.isArray(T.plan) && T.event && Number.isFinite(T.guests)) ? {
     day: T.day, event: { id: String(T.event.id), rideId: Number.isInteger(T.event.rideId) ? T.event.rideId : undefined }, guests: num(T.guests, 0, 0, C.MAX_GUESTS),
-    plan: T.plan.filter(k => ['staff', 'supplies', 'wages', 'capacity', 'breakeven'].includes(k)), di: num(T.di, 0, 0, 10), staff: num(T.staff, 0, 0, 100000),
-    staffSetByMath: !!T.staffSetByMath, suppliesSpent: num(T.suppliesSpent, 0, 0, 1e9), bonus: num(T.bonus, 0, 0, 20), prediction: T.prediction || null, notes: Array.isArray(T.notes) ? T.notes.slice(0, 10).map(String) : [] } : null;
+    plan: T.plan.filter(k => ['deal', 'lines', 'staff', 'supplies', 'wages', 'capacity', 'breakeven'].includes(k)), di: num(T.di, 0, 0, 10), staff: num(T.staff, 0, 0, 100000),
+    staffSetByMath: !!T.staffSetByMath, suppliesSpent: num(T.suppliesSpent, 0, 0, 1e9), bonus: num(T.bonus, 0, 0, 20), prediction: T.prediction || null, notes: Array.isArray(T.notes) ? T.notes.slice(0, 10).map(String) : [],
+    deal: validDeal(T.deal), foodOrdered: !!T.foodOrdered, foodDone: !!T.foodDone } : null;
   out.seenSkills = (s.seenSkills && typeof s.seenSkills === 'object') ? s.seenSkills : {};
   out.suppliesToday = num(s.suppliesToday, 0, 0, 1e9);
   out.lastReport = s.lastReport && typeof s.lastReport === 'object' ? s.lastReport : null;
@@ -1094,11 +1211,31 @@ function validatePark(raw) {
 
 return { ri, pick, shuffle, fmt, money, clamp, same, esc, C, ZONES, CATALOG, THEMES, COLORS, EVENTS, idx, isRide, objStats, levelMult, upgradeCost,
   zoneOf, landOpen, zonePlots, occupancy, canPlace, reach, unlockState, crewsNeeded, decorCount, ridePrice, parkScore, fairAdmission, guestEstimate,
-  demandModel, pickEvent, eventInfo, simulateDay, STANDARDS, SKILLS, MIS, parseNumber, evalExpr, showExpr, GEN, PARK, mastery, tierFor, isMastered,
-  pickSkill, makeProblem, record, summary, freshPark, validatePark };
+  demandModel, pickEvent, eventInfo, simulateDay, peakLine, waitMinutes, supplierOffers, packCost, cheaperOffer, STANDARDS, SKILLS, MIS, parseNumber, evalExpr, showExpr, GEN, PARK, mastery, tierFor, isMastered,
+  pickSkill, makeProblem, record, summary, freshPark, validatePark, pinHash };
 })();
 if (typeof module !== 'undefined') module.exports = PT;
 
+</script>
+<script>
+/* =====================================================================
+   CLASS SETTINGS — built into the game for every student.
+   After editing, run  python3 build.py  and upload the new index.html.
+   ===================================================================== */
+const CLASS_SETTINGS = {
+  // true: every student gets exactly these settings and can't change them.
+  locked: true,
+
+  // The teacher PIN, stored scrambled (never as the real digits).
+  // To change it, run  node tools/pin-hash.js 12345  and paste the result here.
+  teacherPinHash: 'ff0cb5c57853150c',
+
+  mathFrequency: 'balanced',   // 'light', 'balanced' or 'heavy'
+  startingLevel: 1,            // 1, 2 or 3 (students move up automatically)
+  startingBudget: 5000000,     // dollars for each new park
+  allowChallengeMode: true,    // can students choose challenge mode?
+  disabledAttractions: []      // attractions to hide, e.g. ['mega', 'drop'] (names are in CATALOG in engine.js)
+};
 </script>
 <script>
 'use strict';
@@ -1113,18 +1250,40 @@ const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { } };
 function readIndex() { try { const a = JSON.parse(lsGet(STORE.idx) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 const writeIndex = a => lsSet(STORE.idx, JSON.stringify(a));
 const defaultTeacher = () => ({ pin: null, freq: 'balanced', startTier: 1, budget: 5000000, allowChallenge: true, disabled: [], assigned: [], imported: [] });
-function loadTeacher() {
-  try { const t = JSON.parse(lsGet(STORE.teacher) || 'null'); if (!t) return defaultTeacher(); const d = defaultTeacher();
-    return { ...d, ...t, disabled: Array.isArray(t.disabled) ? t.disabled : [], assigned: Array.isArray(t.assigned) ? t.assigned : [], imported: Array.isArray(t.imported) ? t.imported : [] };
-  } catch (e) { return defaultTeacher(); }
+const CLASS = (typeof CLASS_SETTINGS === 'object' && CLASS_SETTINGS) ? CLASS_SETTINGS : { locked: false };
+const LOCKED = !!CLASS.locked;
+function classOverrides(t) {
+  if (!LOCKED) return t;
+  return { ...t, pin: null,
+    freq: FREQ_KEYS.includes(CLASS.mathFrequency) ? CLASS.mathFrequency : 'balanced',
+    startTier: [1, 2, 3].includes(CLASS.startingLevel) ? CLASS.startingLevel : 1,
+    budget: Number.isFinite(CLASS.startingBudget) ? PT.clamp(Math.round(CLASS.startingBudget), 500000, 50000000) : 5000000,
+    allowChallenge: CLASS.allowChallengeMode !== false,
+    disabled: Array.isArray(CLASS.disabledAttractions) ? CLASS.disabledAttractions.filter(k => CATALOG[k]) : [] };
 }
-let teacher = loadTeacher();
-const saveTeacher = () => lsSet(STORE.teacher, JSON.stringify(teacher));
+function loadTeacher() {
+  let t = defaultTeacher();
+  try { const saved = JSON.parse(lsGet(STORE.teacher) || 'null');
+    if (saved) t = { ...t, ...saved, disabled: Array.isArray(saved.disabled) ? saved.disabled : [], assigned: Array.isArray(saved.assigned) ? saved.assigned : [], imported: Array.isArray(saved.imported) ? saved.imported : [] };
+  } catch (e) { /* use defaults */ }
+  return classOverrides(t);
+}
+/* The Teacher button is hidden from students. Open the game with ?teacher at the end of the link to see it.
+   It also shows inside claude.ai, where only the owner can open the page. */
+function teacherVisible() {
+  if (!LOCKED) return true;
+  let q = ''; try { q = (location.search || '') + (location.hash || ''); } catch (e) { }
+  return /(^|[?&#])teacher\b/i.test(q) || !!window.claude;
+}
+const teacherBtn = () => teacherVisible() ? '<button class="btn small" data-action="teacher">Teacher</button>' : '';
 let st = null;
 const ui = { tab: 'build', shopTab: 'ride', tool: null, sel: null, prob: null, modal: null, teacher: false, tAuth: false, tTab: 'progress', tSel: null,
   focus: PT.idx(9, 12), lastInput: Date.now(), painting: false, centerFocus: 'mixed', showReport: false, mission: null, newPark: { theme: 'jungle', mode: 'standard' } };
 const $ = id => document.getElementById(id);
+const FREQ_KEYS = ['light', 'balanced', 'heavy'];
 const FREQ = { light: { label: 'Light', target: '80% play, 20% math', decisions: 1 }, balanced: { label: 'Balanced', target: '65% play, 35% math', decisions: 3 }, heavy: { label: 'Heavy', target: '50% play, 50% math', decisions: 4 } };
+let teacher = loadTeacher();
+const saveTeacher = () => lsSet(STORE.teacher, JSON.stringify(teacher));
 
 /* ---------- save / load ---------- */
 function savePark() {
@@ -1185,7 +1344,7 @@ function render() {
   document.documentElement.style.setProperty('--land', st ? THEMES[st.theme].land : '#3E8E5A');
   const top = $('top'), tabs = $('tabs'), view = $('view');
   if (ui.teacher) { top.innerHTML = headerTeacher(); tabs.innerHTML = ''; view.innerHTML = viewTeacher(); return; }
-  if (!st) { top.innerHTML = `<div class="brand"><h1>Park Tycoon</h1><p>Build it. Run it. Prove it with math.</p></div><button class="btn small" data-action="teacher">Teacher</button>`; tabs.innerHTML = ''; view.innerHTML = viewHome(); return; }
+  if (!st) { top.innerHTML = `<div class="brand"><h1>Park Tycoon</h1><p>Build it. Run it. Prove it with math.</p></div>${teacherBtn()}`; tabs.innerHTML = ''; view.innerHTML = viewHome(); return; }
   top.innerHTML = header(); tabs.innerHTML = tabBar();
   view.innerHTML = ui.tab === 'build' ? viewBuild() : ui.tab === 'operate' ? viewOperate() : ui.tab === 'money' ? viewMoney()
     : ui.tab === 'center' ? viewCenter() : ui.tab === 'research' ? viewResearch() : viewAwards();
@@ -1199,7 +1358,7 @@ function header() {
     <div class="cell"><b>${st.day}</b><span>Day</span></div>
     <div class="cell"><b>${face(st.happiness)} ${st.happiness}</b><span>Happiness</span></div>
     <div class="cell"><b>⭐ ${st.stars}</b><span>Math stars</span></div></div>
-    <div class="btns tight"><button class="btn small" data-action="export">Download save</button><button class="btn small" data-action="home">Switch park</button><button class="btn small" data-action="teacher">Teacher</button></div></div>`;
+    <div class="btns tight"><button class="btn small" data-action="export">Download save</button><button class="btn small" data-action="home">Switch park</button>${teacherBtn()}</div></div>`;
 }
 function tabBar() {
   const t = [['build', '🏗️ Build'], ['operate', '🎟️ Run the park'], ['money', '📊 Finances'], ['center', '🧮 Challenge Center'], ['research', '🔎 Research'], ['awards', '🏆 Achievements']];
@@ -1283,7 +1442,7 @@ function selectedPanel() {
   const last = st.lastReport && st.lastReport.rows ? st.lastReport.rows.find(r => r.id === o.id) : null;
   let facts = '';
   if (d.cat === 'ride') facts = `<dl class="facts"><dt>Riders per ride</dt><dd>${s.cap}</dd><dt>Minutes per ride</dt><dd>${s.cycle}</dd><dt>Daily upkeep</dt><dd>${money(s.upkeep)}</dd>
-    ${last ? `<dt>Last day</dt><dd>${fmt(last.riders)} riders${last.want > last.riders ? `, ${fmt(last.want - last.riders)} gave up` : ''}</dd><dt>Rating</dt><dd>${stars(rating(o, last))}</dd>` : ''}</dl>`;
+    ${last ? `<dt>Last day</dt><dd>${fmt(last.riders)} riders${last.want > last.riders ? `, ${fmt(last.want - last.riders)} gave up` : ''}</dd>${last.wait != null ? `<dt>Longest wait</dt><dd class="${last.wait > C.WAIT_OK ? 'bad' : ''}">${last.wait} minutes</dd>` : ''}<dt>Rating</dt><dd>${stars(rating(o, last))}</dd>` : ''}</dl>`;
   else if (d.cat !== 'decor') facts = `<dl class="facts"><dt>Serves per day</dt><dd>${fmt(s.serve)}</dd><dt>Daily upkeep</dt><dd>${money(s.upkeep)}</dd></dl>`;
   const canRot = o.w !== o.h;
   return `<section class="panel selpanel"><h3>${emojiOf(o)} ${esc(o.name)}</h3>
@@ -1391,18 +1550,17 @@ function viewOperate() {
       <div><p class="lbl">Ticket plan</p><div class="seg2"><button class="segb ${st.prices.model === 'pop' ? 'on' : ''}" data-action="model:pop"><b>All rides included</b><small>One price at the gate</small></button>
         <button class="segb ${st.prices.model === 'ppr' ? 'on' : ''}" data-action="model:ppr"><b>Pay per ride</b><small>Cheaper gate, ride tickets extra</small></button></div></div></div>
       ${st.prices.model === 'ppr' ? `<div class="grid3">${rideTypes.map(k => `<label>${CATALOG[k].emoji} ${CATALOG[k].name} ($)<input type="number" min="0" max="40" data-ridep="${k}" value="${PT.ridePrice(st, { type: k })}"></label>`).join('')}</div>` : ''}
-      <div class="grid2"><label>Meal price ($)<input type="number" min="1" max="40" data-price="food" value="${st.prices.food}"></label><label>Gift and photo price ($)<input type="number" min="1" max="80" data-price="merch" value="${st.prices.merch}"></label></div>
+      <div class="grid2"><label>Gift and photo price ($)<input type="number" min="1" max="80" data-price="merch" value="${st.prices.merch}"></label><p class="muted small selfend">You’ll set the meal price after you choose a food supplier.</p></div>
       <div class="forecast"><div><span class="lbl">Expected crowd</span><b class="big num">about ${fmt(Math.round(est / 50) * 50)}</b></div><div><span class="lbl">Guests think fair admission is about</span><b class="big num">$${fair}</b></div></div>
       <p class="muted small">Higher prices bring fewer guests. Which price earns the most? Try a few, predict, then test it by running a day.</p></section>
     <section class="panel"><h3>Supplies</h3>
       <dl class="facts"><dt>Meals in stock</dt><dd>${fmt(st.inv.meals)}</dd><dt>Meals guests may want</dt><dd>about ${fmt(Math.round(dm.mealWant / 10) * 10)}</dd><dt>Meals your stands can serve</dt><dd>${fmt(dm.foodCap)}</dd><dt>Gifts and photos in stock</dt><dd>${fmt(st.inv.merch)}</dd><dt>Gifts guests may want</dt><dd>about ${fmt(Math.round(dm.merchWant / 10) * 10)}</dd><dt>Gifts your shops can sell</dt><dd>${fmt(dm.shopCap)}</dd></dl>
-      <div class="grid2"><label>Food cases to buy (${C.MEAL_CASE} meals, $${C.MEAL_CASE_COST} each)<input type="number" min="0" id="buyMeals" value="0"></label><label>Gift cases to buy (${C.MERCH_CASE} items, $${C.MERCH_CASE_COST} each)<input type="number" min="0" id="buyMerch" value="0"></label></div>
-      <div class="btns"><button class="btn" data-action="buysupplies">Buy these cases</button>${teacher.freq === 'light' ? '<button class="btn" data-action="autosupplies">Let my manager order food</button>' : ''}</div>
-      ${teacher.freq !== 'light' ? '<p class="muted small">Your managers will also help you plan a food order before the gates open.</p>' : ''}</section></div>
+      <div class="grid2"><label>Gift cases to buy (${C.MERCH_CASE} items, $${C.MERCH_CASE_COST} each)<input type="number" min="0" id="buyMerch" value="0"></label><div class="selfend"><button class="btn" data-action="buysupplies">Buy gift cases</button></div></div>
+      <p class="muted small">Food is ordered after the gates open, when two suppliers send you their offers.</p></section></div>
     <div><section class="panel"><h3>Make a prediction <span class="muted">(optional)</span></h3><p class="muted small">Scientists predict, test, then reflect. Your prediction is saved in the Research Center.</p>
       <label>I predict this many guests<input type="number" min="0" id="predG" value="${esc(ui.predG || '')}"></label><label>I predict today’s profit will be ($)<input type="number" id="predP" value="${esc(ui.predP || '')}"></label>
       <label>Why?<textarea id="predWhy" rows="2">${esc(ui.predWhy || '')}</textarea></label></section>
-    <section class="panel"><h3>Ready?</h3><p>Prices lock when the gates open. Your managers will bring you ${FREQ[teacher.freq].decisions === 1 ? 'one decision' : FREQ[teacher.freq].decisions + ' decisions'} before the day runs.</p>
+    <section class="panel"><h3>Ready?</h3><p>Admission, ride and gift prices lock when the gates open. Your managers will bring you ${FREQ[teacher.freq].decisions === 1 ? 'one decision' : FREQ[teacher.freq].decisions + ' decisions'} before the day runs.</p>
       <button class="btn go big" data-action="opengates">Open the gates</button></section></div></div>`;
 }
 function openGates() {
@@ -1410,9 +1568,11 @@ function openGates() {
   const prediction = (pg && pg.value) || (pp && pp.value) ? { guests: PT.parseNumber(pg.value), profit: PT.parseNumber(pp.value), why: pw ? pw.value.slice(0, 400) : '' } : null;
   const event = PT.pickEvent(st, st.day), ev = PT.eventInfo(event);
   const guests = PT.guestEstimate(st, ev);
-  const rotPool = ['wages', 'capacity', 'breakeven'];
-  const plan = teacher.freq === 'light' ? [PT.pick(rotPool)] : teacher.freq === 'balanced' ? ['staff', 'supplies', PT.pick(rotPool)] : ['staff', 'supplies', ...PT.shuffle(rotPool.slice()).slice(0, 2)];
-  st.today = { day: st.day, event, guests, plan, di: 0, staff: PT.crewsNeeded(st) + Math.ceil(guests / C.GS_RATIO), staffSetByMath: false, suppliesSpent: st.suppliesToday || 0, bonus: 0, prediction, notes: [] };
+  // The food deal always comes before a packs question, so the packs question can use the chosen supplier.
+  const plan = teacher.freq === 'light' ? [PT.pick(['deal', 'lines', 'capacity', 'wages'])]
+    : teacher.freq === 'balanced' ? ['deal', PT.pick(['staff', 'supplies', 'wages', 'capacity', 'breakeven']), 'lines']
+    : ['deal', 'staff', PT.pick(['supplies', 'wages', 'capacity', 'breakeven']), 'lines'];
+  st.today = { day: st.day, event, guests, plan, di: 0, staff: PT.crewsNeeded(st) + Math.ceil(guests / C.GS_RATIO), staffSetByMath: false, suppliesSpent: st.suppliesToday || 0, bonus: 0, prediction, notes: [], deal: null, foodOrdered: false, foodDone: false };
   st.suppliesToday = 0; ui.predG = ui.predP = ui.predWhy = '';
   ui.prob = null; nextDecision(); savePark(); render();
 }
@@ -1423,16 +1583,56 @@ function nextDecision() {
     if (p) { startProblem(p, 'brief', { kind }); return; }
     T.di++;
   }
+  finishFood();
+}
+function todayDeal() {
+  const T = st.today;
+  if (!T.deal) T.deal = { offers: PT.supplierOffers(st, T.day, 1), chosen: null };
+  if (T.deal.chosen === null) T.deal.chosen = PT.cheaperOffer(T.deal.offers);
+  return T.deal.offers[T.deal.chosen];
+}
+function buyPacks(pack, packs) {
+  const T = st.today, each = PT.packCost(pack);
+  const buy = Math.min(packs, Math.max(0, Math.floor(st.cash / each))), cost = buy * each;
+  st.cash -= cost; st.inv.meals += buy * pack.size; T.suppliesSpent += cost; T.foodOrdered = true;
+  if (cost) log(`Food: ${buy} packs from ${pack.name}`, -cost);
+  return { buy, cost };
+}
+function finishFood() {
+  const T = st.today; if (!T || T.foodDone) return;
+  const pack = todayDeal();
+  if (!T.foodOrdered) {
+    const dm = PT.demandModel(st, T.guests, PT.eventInfo(T.event)), need = dm.mealsExpected - st.inv.meals;
+    if (need > 0) { const want = Math.ceil(need / pack.size), b = buyPacks(pack, want);
+      T.notes.push(`Your manager ordered ${b.buy} packs of ${pack.size} meals from ${pack.name} for ${money(b.cost)}${b.buy < want ? `. You could only afford ${b.buy} of the ${want} packs needed` : ''}.`); }
+    T.foodOrdered = true;
+  }
+  T.foodDone = true;
 }
 function buildDecision(kind) {
   const T = st.today, crews = PT.crewsNeeded(st);
   const R = PT.reach(st), rides = st.objects.filter(o => PT.isRide(o) && R.has(o.id));
   if (kind === 'staff') return PT.PARK.staff(T.guests, crews, PT.tierFor(st, 'div_roundup'));
+  if (kind === 'deal') {
+    const tier = PT.tierFor(st, 'div_unit');
+    T.deal = { offers: PT.supplierOffers(st, T.day, tier), chosen: null };
+    return PT.PARK.deal(T.deal.offers, tier);
+  }
+  if (kind === 'lines') {
+    const dm = PT.demandModel(st, T.guests, PT.eventInfo(T.event));
+    // the longest line whose numbers suit 5th grade: 2-digit riders per ride, at least a few rides' worth of guests
+    const cands = dm.rideRows.filter(r => { const s = PT.objStats(r.o); return s.cap <= 99 && r.line >= s.cap * 3 && r.line <= 9999; }).sort((a, b) => b.wait - a.wait);
+    if (!cands.length) { T.notes.push('Ride lines: every line is short today.'); return null; }
+    const r = cands[0], s = PT.objStats(r.o);
+    const up = (r.o.level || 1) < 3 ? PT.objStats({ ...r.o, level: (r.o.level || 1) + 1 }).cap : null;
+    const p = PT.PARK.lines(r.o.name, r.line, s.cap, s.cycle, PT.tierFor(st, 'div_wait'), up && up <= 99 ? up : null);
+    p.rideId = r.id; p.rideName = r.o.name; return p;
+  }
   if (kind === 'supplies') {
     const dm = PT.demandModel(st, T.guests, PT.eventInfo(T.event));
     const need = dm.mealsExpected - st.inv.meals;
     if (need <= 0) { T.notes.push('Food supplies: you already have enough meals in stock.'); return null; }
-    return PT.PARK.supplies(dm.mealsExpected, st.inv.meals, PT.tierFor(st, 'div_roundup'));
+    return PT.PARK.supplies(dm.mealsExpected, st.inv.meals, PT.tierFor(st, 'div_roundup'), todayDeal());
   }
   if (kind === 'wages') return PT.PARK.wages(T.staff, PT.tierFor(st, 'mul_multistep'));
   if (kind === 'capacity') { const o = PT.pick(rides), s = PT.objStats(o); return PT.PARK.capacity(o.name, s.cap, s.cycle, PT.tierFor(st, 'mul_capacity')); }
@@ -1446,10 +1646,16 @@ function doneBrief() {
   let msg = '';
   if (q.kind === 'staff') { const total = p.tier === 1 ? PT.crewsNeeded(st) + p.answer : p.answer; T.staff = total; T.staffSetByMath = true; msg = `Scheduled ${total} staff.`; }
   if (q.kind === 'supplies') {
-    const cases = p.cases || p.answer; let buy = cases;
-    const afford = Math.max(0, Math.floor(st.cash / C.MEAL_CASE_COST)); if (buy > afford) buy = afford;
-    const cost = buy * C.MEAL_CASE_COST; st.cash -= cost; st.inv.meals += buy * C.MEAL_CASE; T.suppliesSpent += cost; if (cost) log(`Food supplies: ${buy} cases`, -cost);
-    msg = buy < cases ? `You could only afford ${buy} of ${cases} cases.` : `Ordered ${buy} cases (${money(cost)}).`;
+    const pack = todayDeal(), packs = p.cases || p.answer, b = buyPacks(pack, packs);
+    msg = b.buy < packs ? `You could only afford ${b.buy} of ${packs} packs.` : `Ordered ${b.buy} packs from ${esc(pack.name)} (${money(b.cost)}).`;
+  }
+  if (q.kind === 'deal') {
+    const pack = todayDeal();
+    msg = `You’ll buy meals from ${esc(pack.name)} at $${pack.unit} each. You’ll set your meal price before the day starts.`;
+  }
+  if (q.kind === 'lines') {
+    const w = p.wait;
+    msg = `The wait for ${esc(p.rideName || 'that ride')} will be about ${w} minutes. ${w > C.WAIT_OK ? `That’s over ${C.WAIT_OK} minutes, so guests will get grumpy. After today, try an upgrade or a second ride.` : 'Guests will be fine with that.'}`;
   }
   q.doneButtons = `${msg ? `<span class="muted">${msg}</span>` : ''}<button class="btn primary" data-action="nextdecision">${T.di + 1 < T.plan.length ? 'Next decision' : 'Continue'}</button>`;
 }
@@ -1459,18 +1665,31 @@ function viewBriefing() {
   const ride = T.event.rideId ? st.objects.find(o => o.id === T.event.rideId) : null;
   const steps = T.plan.map((_, i) => `<i class="${i < T.di || (i === T.di && ui.prob && ui.prob.done) ? 'done' : ''}"></i>`).join('');
   const body = T.di < T.plan.length && ui.prob ? `<h3>Decision ${T.di + 1} of ${T.plan.length}</h3>${probHTML()}`
-    : `<h3>Everything’s set</h3>${T.notes.map(n => `<p>${n}</p>`).join('')}<p>You’ve scheduled <b>${T.staff}</b> staff${T.staffSetByMath ? '' : ' (your managers set this)'} and have <b>${fmt(st.inv.meals)}</b> meals in stock.</p><button class="btn go big" data-action="runday">Run the day</button>`;
+    : `<h3>Everything’s set</h3>${T.notes.map(n => `<p>${n}</p>`).join('')}<p>You’ve scheduled <b>${T.staff}</b> staff${T.staffSetByMath ? '' : ' (your managers set this)'} and have <b>${fmt(st.inv.meals)}</b> meals in stock.</p>${mealPriceHTML()}<button class="btn go big" data-action="runday">Run the day</button>`;
   return `<section class="panel narrow"><div class="eventcard"><span class="evemoji">${ev.emoji}</span><div><h2>Day ${T.day}: ${ev.title}</h2><p>${ev.text}${ride ? ` Today it’s ${esc(ride.name)}.` : ''}</p></div></div>
     <p class="forecastline">Gate forecast: <b class="num">${fmt(T.guests)}</b> guests at $${st.prices.admission} each, ${st.prices.model === 'pop' ? 'all rides included' : 'pay per ride'}.</p>
     <div class="step" aria-hidden="true">${steps}</div>${body}</section>`;
 }
+function mealPriceHTML() {
+  const pack = todayDeal();
+  return `<div class="callout"><h3>Set your meal price</h3><p>Meals from ${esc(pack.name)} cost you <b>$${pack.unit}</b> each. Guests think about $${C.DEF_FOOD} is fair. Higher prices mean fewer meals sold.</p>
+    <div class="grid2"><label>Meal price ($)<input type="number" min="1" max="40" id="mealPrice" value="${st.prices.food}"></label><p class="selfend" id="mealProfit" aria-live="polite">${mealProfitText(st.prices.food, pack.unit)}</p></div></div>`;
+}
+function mealProfitText(price, unit) {
+  const d = price - unit;
+  return d > 0 ? `You’ll make <b>$${d}</b> on each meal sold.` : d === 0 ? '<b class="bad">You’ll make $0 on each meal.</b>' : `<b class="bad">You’ll lose $${-d} on each meal.</b>`;
+}
 function runDay() {
   const T = st.today; if (ui.prob && !ui.prob.done) return;
+  finishFood();
+  const mp = document.getElementById('mealPrice');
+  if (mp) { const v = PT.parseNumber(mp.value); if (Number.isFinite(v)) st.prices.food = PT.clamp(Math.round(v), 1, 40); }
+  const pack = todayDeal(); T.foodUnit = pack.unit; T.foodSupplier = pack.name;
   const rep = PT.simulateDay(st, T);
   st.cash += rep.cashChange; st.inv.meals -= rep.mealsSold; st.inv.merch -= rep.merchSold;
   st.happiness = rep.happiness.after; st.daysRun++; st.totalProfit += rep.profit;
   log(`Day ${T.day} operations (income − wages, upkeep, repairs)`, rep.cashChange);
-  st.history.unshift({ day: T.day, guests: rep.guests, admission: st.prices.admission, model: st.prices.model, profit: rep.profit, happiness: rep.happiness.after, event: rep.event.id });
+  st.history.unshift({ day: T.day, guests: rep.guests, admission: st.prices.admission, model: st.prices.model, profit: rep.profit, happiness: rep.happiness.after, event: rep.event.id, maxWait: rep.maxWait });
   if (T.prediction) st.research.predictions.push({ day: T.day, guests: T.prediction.guests, profit: T.prediction.profit, why: T.prediction.why, actualGuests: rep.guests, actualProfit: rep.profit, reflection: '' });
   rep.audited = false;
   st.lastReport = rep; st.today = null; st.day++; ui.showReport = true; ui.prob = null;
@@ -1487,9 +1706,10 @@ function viewReport() {
     <p class="muted small">Profit = ${money(r.totalIn)} − ${money(r.totalOut)} = ${money(r.profit)}. Supplies were paid when you ordered them, so today’s cash changed by ${money(r.cashChange)}.</p>
     ${audit ? `<div class="callout"><b>Optional: check the books.</b> Make sure a line is right and earn a star plus a $20,000 accuracy bonus.<div class="btns"><button class="btn" data-action="audit">Check the books</button></div></div>` : ''}
     ${ui.prob && ui.prob.ctx === 'audit' ? probHTML() : ''}</section>
-    <div><section class="panel"><h3>How each ride did</h3><div class="scroll"><table><thead><tr><th>Ride</th><th class="r">Wanted to ride</th><th class="r">Rode</th><th class="r">Ticket income</th></tr></thead><tbody>
-      ${r.rows.map(x => `<tr class="${x.want > x.riders ? 'over' : ''}"><td>${x.emoji} ${esc(x.name)}${x.broken ? ' 🔧' : ''}</td><td class="r">${fmt(x.want)}</td><td class="r">${fmt(x.riders)}</td><td class="r">${st.prices.model === 'pop' && !x.price ? 'Included' : money(x.revenue)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small">Food: ${fmt(r.mealsSold)} of ${fmt(r.mealWant)} meals wanted were sold. Gifts: ${fmt(r.merchSold)} of ${fmt(r.merchWant)}.</p></section>
+    <div><section class="panel"><h3>How each ride did</h3><div class="scroll"><table><thead><tr><th>Ride</th><th class="r">Wanted to ride</th><th class="r">Rode</th><th class="r">Busiest line</th><th class="r">Longest wait</th><th class="r">Ticket income</th></tr></thead><tbody>
+      ${r.rows.map(x => `<tr class="${x.want > x.riders ? 'over' : ''}"><td>${x.emoji} ${esc(x.name)}${x.broken ? ' 🔧' : ''}</td><td class="r">${fmt(x.want)}</td><td class="r">${fmt(x.riders)}</td><td class="r">${x.line != null ? fmt(x.line) : '—'}</td><td class="r${x.wait > C.WAIT_OK ? ' bad' : ''}">${x.wait != null ? x.wait + ' min' : '—'}</td><td class="r">${st.prices.model === 'pop' && !x.price ? 'Included' : money(x.revenue)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small">Wait = (guests in line ÷ riders per ride, rounded up) × minutes per ride. Guests get unhappy after ${C.WAIT_OK} minutes.</p>
+      <p class="muted small">Food: ${fmt(r.mealsSold)} of ${fmt(r.mealWant)} meals wanted were sold${r.food ? `. Each cost $${r.food.unit} from ${esc(r.food.supplier)} and sold for $${r.food.price}, so you ${r.food.price > r.food.unit ? `made $${r.food.price - r.food.unit}` : r.food.price === r.food.unit ? 'made $0' : `lost $${r.food.unit - r.food.price}`} on each one` : ''}. Gifts: ${fmt(r.merchSold)} of ${fmt(r.merchWant)}.</p></section>
     <section class="panel"><h3>Guest happiness: ${face(r.happiness.after)} ${r.happiness.before} → ${r.happiness.after}</h3><p class="muted small">Happiness moves part of the way toward today’s score of ${r.happiness.target}.</p><table class="compact"><tbody>${hp}</tbody></table></section>
     ${r.notes.length ? `<section class="panel"><h3>What guests and managers noticed</h3>${r.notes.map(n => `<p>${n}</p>`).join('')}</section>` : ''}
     ${pred ? `<section class="panel"><h3>Your prediction</h3><p>You predicted ${Number.isFinite(pred.guests) ? fmt(pred.guests) + ' guests' : ''}${Number.isFinite(pred.guests) && Number.isFinite(pred.profit) ? ' and ' : ''}${Number.isFinite(pred.profit) ? money(pred.profit) + ' profit' : ''}. Actual: ${fmt(pred.actualGuests)} guests, ${money(pred.actualProfit)}.</p><p class="muted small">Write a reflection in the Research Center’s prediction lab.</p></section>` : ''}
@@ -1610,6 +1830,8 @@ const ACH = [
   { id: 'streak', icon: '🔥', name: 'On a roll', desc: 'Get 5 first-try answers in a row.', reward: 60000, test: s => { let n = 0; for (const l of s.math.log) { n = l.firstTry ? n + 1 : 0; if (n >= 5) return true; } return false; } },
   { id: 'master', icon: '🎓', name: 'Skill master', desc: 'Master any skill (level 3 with a streak).', reward: 75000, test: s => Object.keys(SKILLS).some(k => PT.isMastered(s, k)) },
   { id: 'research', icon: '🔎', name: 'Researcher', desc: 'Complete 2 research missions.', reward: 40000, test: s => Object.values(s.research.missions).filter(m => m && m.done).length >= 2 },
+  { id: 'shortlines', icon: '⏱️', name: 'Line buster', desc: 'Keep every wait at 45 minutes or less on a day with 2,000+ guests.', reward: 50000, test: s => s.history.some(h => h.guests >= 2000 && Number.isFinite(h.maxWait) && h.maxWait <= 45) },
+  { id: 'shopper', icon: '🛒', name: 'Smart shopper', desc: 'Find the better food deal 3 times.', reward: 40000, test: s => s.math.log.filter(l => l.skill === 'div_unit' && l.ok).length >= 3 },
   { id: 'scientist', icon: '🧪', name: 'Park scientist', desc: 'Reflect on 3 predictions.', reward: 40000, test: s => s.research.predictions.filter(p => (p.reflection || '').trim().length >= 15).length >= 3 }
 ];
 function checkAchievements() {
@@ -1642,10 +1864,11 @@ const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
 const mins = s => Math.round((s || 0) / 60);
 function viewTeacher() {
   if (!ui.tAuth) {
-    return `<section class="panel narrow"><h2>${teacher.pin ? 'Enter your teacher PIN' : 'Create a teacher PIN'}</h2>
-      <p class="muted small">${teacher.pin ? '' : 'The PIN keeps students out of settings on this computer. It’s a simple lock, not strong security.'}</p>
+    const hasPin = LOCKED ? !!CLASS.teacherPinHash : !!teacher.pin;
+    return `<section class="panel narrow"><h2>${hasPin ? 'Enter your teacher PIN' : 'Create a teacher PIN'}</h2>
+      <p class="muted small">${hasPin ? '' : 'The PIN keeps students out of settings on this computer. It’s a simple lock, not strong security.'}</p>
       <label>PIN (4–8 digits)<input id="tpin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
-      <div class="btns"><button class="btn go" data-action="tpin">${teacher.pin ? 'Open dashboard' : 'Save PIN and open'}</button><button class="btn" data-action="closeteacher">Cancel</button></div></section>`;
+      <div class="btns"><button class="btn go" data-action="tpin">${hasPin ? 'Open dashboard' : 'Save PIN and open'}</button><button class="btn" data-action="closeteacher">Cancel</button></div></section>`;
   }
   const tabs = [['progress', 'Student progress'], ['settings', 'Settings'], ['assign', 'Assign challenges'], ['files', 'Class files']];
   let body = '';
@@ -1676,6 +1899,15 @@ function teacherProgress() {
       <h3>Recent explanations</h3>${(sel.expl || []).length ? sel.expl.map(e => `<div class="pcard"><p class="muted small">${SKILLS[e.skill] ? SKILLS[e.skill].label : e.skill}${e.ok ? '' : ' (answer not correct)'}</p><p>${esc(e.text)}</p></div>`).join('') : '<p class="muted">No written explanations yet.</p>'}</section></div>`;
 }
 function teacherSettings() {
+  if (LOCKED) {
+    const off = teacher.disabled.map(k => CATALOG[k].name);
+    return `<section class="panel narrow"><h2>Class settings</h2>
+      <p>These settings are built into the game file, so every student gets the same setup and nobody can change it from inside the game.</p>
+      <dl class="facts"><dt>Math frequency</dt><dd>${FREQ[teacher.freq].label} (about ${FREQ[teacher.freq].target})</dd><dt>Starting level</dt><dd>Level ${teacher.startTier}, moving up automatically</dd>
+      <dt>Starting budget</dt><dd>${money(teacher.budget)}</dd><dt>Challenge mode</dt><dd>${teacher.allowChallenge ? 'Students can choose it' : 'Off'}</dd>
+      <dt>Attractions turned off</dt><dd>${off.length ? off.join(', ') : 'None, all are available'}</dd></dl>
+      <p class="muted small">To change them, edit <b>src/class-settings.js</b>, run build.py, and upload the new index.html. Settings apply to parks started after the update.</p></section>`;
+  }
   return `<section class="panel narrow"><h2>Settings for this computer</h2>
     <p class="lbl">Math frequency</p><div class="seg3">${Object.entries(FREQ).map(([k, f]) => `<button class="segb ${teacher.freq === k ? 'on' : ''}" data-action="tfreq:${k}"><b>${f.label}</b><small>About ${f.target}. ${f.decisions} manager decision${f.decisions > 1 ? 's' : ''} a day${k === 'light' ? ', no optional bill checks' : ', plus optional bill and book checks'}.</small></button>`).join('')}</div>
     <label>Starting challenge level for new parks<select id="ttier">${[1, 2, 3].map(n => `<option value="${n}" ${teacher.startTier === n ? 'selected' : ''}>Level ${n}${n === 1 ? ' (on-level start)' : n === 2 ? ' (more steps)' : ' (deepest reasoning)'}</option>`).join('')}</select></label>
@@ -1767,11 +1999,9 @@ function act(a, arg) {
     case 'phint': syncProb(); ui.prob.hint = Math.min(3, ui.prob.hint + 1); rerenderProb(); break;
     case 'preveal': probReveal(); break;
     case 'model': st.prices.model = arg; savePark(); render(); break;
-    case 'buysupplies': { const m = Math.max(0, Math.floor(PT.parseNumber($('buyMeals').value) || 0)), g = Math.max(0, Math.floor(PT.parseNumber($('buyMerch').value) || 0)); const cost = m * C.MEAL_CASE_COST + g * C.MERCH_CASE_COST;
-      if (!cost) { toast('Type how many cases to buy.'); break; } if (cost > st.cash) { toast(`That costs ${money(cost)}, but you have ${money(st.cash)}.`); break; }
-      st.cash -= cost; st.inv.meals += m * C.MEAL_CASE; st.inv.merch += g * C.MERCH_CASE; st.suppliesToday = (st.suppliesToday || 0) + cost; log(`Supplies: ${m} food cases, ${g} gift cases`, -cost); savePark(); render(); toast(`Bought supplies for ${money(cost)}.`); break; }
-    case 'autosupplies': { const est = PT.guestEstimate(st, null), dm = PT.demandModel(st, est, null); const need = Math.max(0, dm.mealsExpected - st.inv.meals), cases = Math.min(Math.ceil(need / C.MEAL_CASE), Math.floor(Math.max(0, st.cash) / C.MEAL_CASE_COST)); if (!cases) { toast('You have enough food for the expected crowd.'); break; }
-      const cost = cases * C.MEAL_CASE_COST; st.cash -= cost; st.inv.meals += cases * C.MEAL_CASE; st.suppliesToday = (st.suppliesToday || 0) + cost; log(`Manager ordered ${cases} food cases`, -cost); savePark(); render(); toast(`Your manager ordered ${cases} cases.`); break; }
+    case 'buysupplies': { const g = Math.max(0, Math.floor(PT.parseNumber($('buyMerch').value) || 0)); const cost = g * C.MERCH_CASE_COST;
+      if (!cost) { toast('Type how many gift cases to buy.'); break; } if (cost > st.cash) { toast(`That costs ${money(cost)}, but you have ${money(st.cash)}.`); break; }
+      st.cash -= cost; st.inv.merch += g * C.MERCH_CASE; st.suppliesToday = (st.suppliesToday || 0) + cost; log(`Supplies: ${g} gift cases`, -cost); savePark(); render(); toast(`Bought supplies for ${money(cost)}.`); break; }
     case 'opengates': ui.predG = ($('predG') || {}).value; openGates(); break;
     case 'nextdecision': st.today.di++; nextDecision(); savePark(); render(); break;
     case 'runday': runDay(); break;
@@ -1783,14 +2013,17 @@ function act(a, arg) {
     case 'assign': { const asg = teacher.assigned.find(x => x.id === arg); if (!asg || (st.math.assignedDone[arg] || 0) >= asg.count) { ui.prob = null; render(); toast('Assignment complete!'); break; } ui.tab = 'center'; newChallenge(asg.skill, arg); break; }
     case 'mission': ui.mission = arg; render(); break;
     case 'missiondone': { const m = st.research.missions[ui.mission] || {}; if (!(m.found || '').trim() || !(m.sources || '').trim()) { toast('Add what you found and at least one source first.'); break; } m.done = true; st.research.missions[ui.mission] = m; savePark(); render(); toast('Mission complete!'); break; }
-    case 'teacher': if (st) savePark(); ui.teacher = true; ui.tAuth = false; render(); setTimeout(() => { const p = $('tpin'); if (p) p.focus(); }, 0); break;
+    case 'teacher': if (!teacherVisible()) break; if (st) savePark(); ui.teacher = true; ui.tAuth = false; render(); setTimeout(() => { const p = $('tpin'); if (p) p.focus(); }, 0); break;
     case 'closeteacher': ui.teacher = false; ui.tAuth = false; render(); break;
-    case 'tpin': { const v = $('tpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; } if (!teacher.pin) { teacher.pin = v; saveTeacher(); } if (v !== teacher.pin) { toast('That PIN doesn’t match.'); break; } ui.tAuth = true; render(); break; }
+    case 'tpin': { const v = $('tpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; }
+      if (LOCKED) { if (!CLASS.teacherPinHash || PT.pinHash(v) !== CLASS.teacherPinHash) { $('tpin').value = ''; toast('That PIN doesn’t match.'); break; } }
+      else { if (!teacher.pin) { teacher.pin = v; saveTeacher(); } if (v !== teacher.pin) { toast('That PIN doesn’t match.'); break; } }
+      ui.tAuth = true; render(); break; }
     case 'ttab': ui.tTab = arg; render(); break;
-    case 'tfreq': teacher.freq = arg; saveTeacher(); render(); toast('Math frequency saved.'); break;
-    case 'tsave': { teacher.startTier = Number($('ttier').value) || 1; const b = Math.round(PT.parseNumber($('tbudget').value)); teacher.budget = Number.isFinite(b) ? PT.clamp(b, 500000, 50000000) : 5000000; teacher.allowChallenge = $('tchal').checked;
+    case 'tfreq': if (LOCKED) break; teacher.freq = arg; saveTeacher(); render(); toast('Math frequency saved.'); break;
+    case 'tsave': if (LOCKED) break; { teacher.startTier = Number($('ttier').value) || 1; const b = Math.round(PT.parseNumber($('tbudget').value)); teacher.budget = Number.isFinite(b) ? PT.clamp(b, 500000, 50000000) : 5000000; teacher.allowChallenge = $('tchal').checked;
       teacher.disabled = [...document.querySelectorAll('[data-tavail]')].filter(c => !c.checked).map(c => c.dataset.tavail); saveTeacher(); render(); toast('Settings saved. Budget and starting level apply to new parks.'); break; }
-    case 'tchangepin': { const v = $('tnewpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; } teacher.pin = v; saveTeacher(); toast('PIN changed.'); render(); break; }
+    case 'tchangepin': if (LOCKED) break; { const v = $('tnewpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; } teacher.pin = v; saveTeacher(); toast('PIN changed.'); render(); break; }
     case 'aadd': { const sk = $('askill').value, n = PT.clamp(Math.round(PT.parseNumber($('acount').value) || 5), 1, 30); teacher.assigned.push({ id: 'a' + Date.now().toString(36), skill: sk, count: n, note: $('anote').value.slice(0, 80) }); saveTeacher(); render(); toast('Assigned.'); break; }
     case 'adel': teacher.assigned = teacher.assigned.filter(x => x.id !== arg); saveTeacher(); render(); break;
     case 'tdelimp': teacher.imported = teacher.imported.filter(x => x.id !== arg); saveTeacher(); render(); break;
@@ -1806,6 +2039,7 @@ document.addEventListener('input', e => {
   if (t.dataset.pf !== undefined || t.dataset.pexpl !== undefined) { syncProb(); return; }
   if (t.dataset.rf && st) { const m = st.research.missions[ui.mission] || {}; m[t.dataset.rf] = t.value.slice(0, 3000); st.research.missions[ui.mission] = m; debounceSave(); }
   if (t.dataset.refl !== undefined && st) { const p = st.research.predictions[Number(t.dataset.refl)]; if (p) { p.reflection = t.value.slice(0, 1000); debounceSave(); } }
+  if (t.id === 'mealPrice' && st && st.today) { const v = PT.parseNumber(t.value), el = $('mealProfit'); if (el && Number.isFinite(v)) el.innerHTML = mealProfitText(Math.round(v), todayDeal().unit); }
   if (t.id === 'predG') ui.predG = t.value; if (t.id === 'predP') ui.predP = t.value; if (t.id === 'predWhy') ui.predWhy = t.value;
 });
 let saveT; function debounceSave() { clearTimeout(saveT); saveT = setTimeout(savePark, 600); }

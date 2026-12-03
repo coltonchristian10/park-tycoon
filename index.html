@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Park Tycoon: Math Edition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --paper:#F2F6FA;--card:#FFFFFF;--ink:#13223A;--muted:#566880;--border:#D3DEEA;--soft:#E8EFF7;
+  --ticket:#FFC83D;--ticket-ink:#2B2110;--good:#1D7F4E;--bad:#B8323A;--focus:#1C6FE0;--land:#3E8E5A;--path:#D9C29A;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--paper:#0E1726;--card:#16233A;--ink:#E8F0FA;--muted:#9DB0C8;--border:#2A3D5A;--soft:#1D2D47;--good:#55C98F;--bad:#FF8A8F;--focus:#8DB8F5;--path:#B79F78;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#0E1726;--card:#16233A;--ink:#E8F0FA;--muted:#9DB0C8;--border:#2A3D5A;--soft:#1D2D47;--good:#55C98F;--bad:#FF8A8F;--focus:#8DB8F5;--path:#B79F78;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Bricolage Grotesque',ui-rounded,'Segoe UI',system-ui,-apple-system,sans-serif;font-size:16px;line-height:1.5}
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
+h2,h3,h4{line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-size:1.45rem;font-weight:800}h3{font-size:1.1rem;font-weight:800;margin-top:4px}h4{font-size:1rem;margin-top:14px}
+p{margin:0 0 10px}ul{margin:0 0 10px;padding-left:20px}
+.muted{color:var(--muted)}.small{font-size:.88rem}.num{font-variant-numeric:tabular-nums}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}.neg{color:var(--bad)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.lbl{display:block;font-size:.85rem;color:var(--muted);font-weight:600;margin:0 0 4px}
+
+/* header + ticket stub */
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;padding:4px 0 12px}
+.brand h1{font-size:clamp(1.8rem,4.2vw,2.8rem);font-weight:800;line-height:1;margin:0;letter-spacing:-.03em}
+.brand p{margin:6px 0 0;color:var(--muted)}
+.topright{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.ticket{display:flex;background:var(--ticket);color:var(--ticket-ink);border-radius:10px;position:relative;max-width:100%}
+.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:var(--paper);transform:translateY(-50%)}
+.ticket::before{left:-8px}.ticket::after{right:-8px}
+.cell{padding:7px 15px;min-width:0}
+.ticket .cell+.cell{border-left:2px dashed rgba(43,33,16,.35)}
+.ticket b{display:block;font-size:1.2rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.ticket b.neg{color:#8B0F17}
+.ticket span{font-size:.78rem}
+
+/* tabs, buttons, fields */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tab{font:inherit;font-weight:600;border:2px solid var(--border);background:var(--card);color:var(--ink);padding:7px 13px;border-radius:999px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn{font:inherit;font-weight:600;border-radius:10px;padding:9px 15px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--paper)}
+.btn.go{background:var(--ticket);color:var(--ticket-ink);border-color:var(--ticket-ink)}
+.btn.small{padding:5px 10px;font-size:.88rem}
+.btn.big{padding:12px 22px;font-size:1.1rem}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.btns.tight{margin-top:0}
+label{display:block;font-weight:600;margin-bottom:10px}
+label small{display:block;font-weight:400}
+input:not([type=checkbox]):not([type=file]),textarea,select{display:block;width:100%;font:inherit;font-weight:400;padding:8px 10px;border:2px solid var(--border);border-radius:10px;background:var(--paper);color:var(--ink);margin-top:4px}
+input[type=file]{display:block;margin-top:6px;font:inherit;font-weight:400}
+input:disabled,textarea:disabled{opacity:.75}
+textarea{resize:vertical}
+label.check{display:flex;gap:8px;align-items:center;font-weight:400;margin:0}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;margin-bottom:12px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px}
+.narrow{max-width:760px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px}
+.subtabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.subtab{font:inherit;font-size:.9rem;font-weight:600;border:0;background:var(--soft);color:var(--ink);padding:6px 11px;border-radius:8px;cursor:pointer}
+.subtab.on{background:var(--ink);color:var(--paper)}
+.bigtabs .subtab{font-size:1rem;padding:8px 14px}
+.seg,.seg2,.seg3{display:grid;gap:8px;border:0;padding:0;margin:0 0 12px}
+.seg{grid-template-columns:1fr 1fr}.seg2{grid-template-columns:1fr 1fr}.seg3{grid-template-columns:repeat(3,1fr)}
+.seg legend{font-weight:600;margin-bottom:6px;padding:0}
+.segb{font:inherit;text-align:left;border:2px solid var(--border);background:var(--paper);color:var(--ink);border-radius:10px;padding:9px 11px;cursor:pointer}
+.segb b{display:block}.segb small{color:var(--muted)}
+.segb.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.row-card{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--border)}
+.callout{background:var(--soft);border-radius:10px;padding:10px 12px;margin:12px 0}
+.warnline{color:var(--bad);font-weight:600;margin-top:8px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0}
+.facts dt{color:var(--muted)}.facts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* home */
+.home{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;margin:6px 0 14px;border:0;padding:0}
+.themes legend{font-weight:600;margin-bottom:6px;padding:0}
+.th{font:inherit;font-weight:600;border-radius:12px;padding:10px;border:3px solid transparent;cursor:pointer;color:#fff;text-align:left}
+.th span{display:block;font-size:1.5rem}
+.th.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ticket)}
+
+/* build + map */
+.build{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.placing{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--ticket);color:var(--ticket-ink);padding:7px 12px;border-radius:10px;margin-bottom:8px;font-weight:600}
+.placing .btn{border-color:var(--ticket-ink);background:transparent;color:var(--ticket-ink)}
+.mapnote{color:var(--muted);font-size:.92rem;margin-bottom:8px}
+.mapwrap{overflow-x:auto;border-radius:16px}
+.map{display:grid;grid-template-columns:repeat(20,minmax(26px,1fr));grid-template-rows:repeat(14,auto);background:var(--land);border-radius:16px;padding:6px;min-width:560px;position:relative}
+.map .cell{aspect-ratio:1;border:0;padding:0;margin:0;background:transparent;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18);cursor:pointer;font-size:1.1rem;line-height:1;color:#fff}
+.map .cell:hover{background:rgba(255,255,255,.14)}
+.map .cell.path{background:var(--path);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+.map .cell.entrance{background:var(--ticket)}
+.map .cell.locked{background:repeating-linear-gradient(45deg,rgba(0,0,0,.32) 0 6px,rgba(0,0,0,.22) 6px 12px);cursor:not-allowed}
+.map .cell.pv-ok{background:rgba(255,255,255,.55)}
+.map .cell.pv-bad{background:rgba(232,60,70,.6)}
+.map .cell:focus-visible{outline:3px solid var(--ticket);outline-offset:-3px}
+.obj{pointer-events:none;margin:2px;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;
+  background:color-mix(in srgb,var(--c,#fff) 70%,transparent);box-shadow:0 2px 0 rgba(0,0,0,.25);color:#13223A;z-index:1}
+.obj.decor{background:transparent;box-shadow:none}
+.obj .oe{font-size:clamp(1rem,2.2vw,1.6rem);line-height:1}
+.obj.big .oe{font-size:clamp(1.4rem,3.2vw,2.4rem)}
+.obj .on{font-size:.68rem;font-weight:600;line-height:1.1;max-width:95%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.8);padding:0 4px;border-radius:4px;margin-top:2px}
+.obj .lv{position:absolute;top:1px;right:3px;font-size:.62rem;color:#8a5a00}
+.obj .wn{position:absolute;top:1px;left:3px;font-size:.75rem;color:#B8323A;background:#fff;border-radius:50%;width:16px;height:16px;display:grid;place-items:center}
+.obj.sel{outline:3px solid var(--ticket);outline-offset:-1px;z-index:2}
+.obj.warn{opacity:.75}
+.shop{display:grid;gap:6px}
+.item{display:flex;gap:10px;align-items:center;text-align:left;width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid transparent;border-radius:10px;padding:7px 10px;cursor:pointer}
+.item:hover{border-color:var(--border)}.item.on{border-color:var(--ink)}
+.item .em{font-size:1.5rem;line-height:1;min-width:1.6em;text-align:center}
+.item b{display:block}.item small{color:var(--muted)}
+.item.lockeditem{opacity:.7}
+.decor{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px}
+.decor .item{flex-direction:column;gap:2px;text-align:center;padding:6px}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--border);cursor:pointer;font:inherit;color:var(--muted);background:var(--paper)}
+.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ticket)}
+
+/* problems */
+.prob{border:2px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--card)}
+.pstd{font-size:.82rem;color:var(--muted);margin-bottom:6px}
+.ptext{font-size:1.1rem;margin-bottom:12px}
+.ex{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:1px 6px;border-radius:6px;white-space:nowrap}
+.pfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.hints{border-left:4px solid var(--ticket);background:var(--soft);padding:8px 12px;border-radius:0 10px 10px 0;margin:6px 0 10px}
+.hints p{margin:4px 0}
+.fb{border-left:4px solid var(--border);padding:8px 12px;margin:10px 0;background:var(--soft);border-radius:0 10px 10px 0}
+.fb.ok{border-color:var(--good)}.fb.no{border-color:var(--bad)}
+.sol{font-weight:600}
+
+/* operate + report */
+.ops,.report,.center,.research{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.forecast{display:flex;gap:24px;flex-wrap:wrap;background:var(--soft);border-radius:12px;padding:12px 14px;margin:8px 0}
+.forecast b.big{display:block;font-size:1.8rem;font-weight:800;line-height:1.1}
+.eventcard{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}
+.evemoji{font-size:2.6rem;line-height:1}
+.forecastline{background:var(--soft);padding:8px 12px;border-radius:10px}
+.step{display:flex;gap:6px;margin:12px 0}
+.step i{flex:1;height:8px;border-radius:4px;background:var(--border)}
+.step i.done{background:var(--ink)}
+.profit{font-size:clamp(2rem,5.4vw,3rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin:6px 0 12px}
+.profit span{font-size:1rem;font-weight:600;color:var(--muted)}
+.profit.pos{color:var(--good)}.profit.neg{color:var(--bad)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin-bottom:10px}
+table:not(.compact){min-width:440px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:.85rem;color:var(--muted);font-weight:600}
+.r{text-align:right}
+tr.over td{color:var(--bad)}
+tr.tot td{font-weight:800}
+
+/* finances */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpis div{background:var(--soft);border-radius:12px;padding:10px 12px}
+.kpis b{display:block;font-size:1.35rem;font-weight:800;font-variant-numeric:tabular-nums}
+.chart{width:100%;max-width:640px;height:auto}
+.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .barp{fill:var(--good)}.chart .barn{fill:var(--bad)}
+.chart .tick{fill:var(--muted);font-size:11px;text-anchor:middle;font-family:inherit}
+.money{max-width:980px}
+
+/* awards */
+.awards{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.badge{border:2px dashed var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.badge.got{border-style:solid;border-color:var(--ticket);background:color-mix(in srgb,var(--ticket) 14%,var(--card))}
+.badge .be{font-size:1.8rem}
+.badge small{color:var(--ink)}.badge small.muted{color:var(--muted)}
+.pcard{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--paper)}
+
+/* teacher */
+.teachergrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
+.timebar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--soft);margin:6px 0}
+.tb-play{background:#2A9D8F}.tb-math{background:#F4A261}.tb-res{background:#457B9D}
+
+/* modal + toast */
+.overlay{position:fixed;inset:0;background:rgba(10,18,32,.55);display:grid;place-items:center;padding:16px;z-index:20}
+.overlay[hidden]{display:none}
+.modal{background:var(--card);color:var(--ink);border-radius:16px;max-width:640px;width:100%;padding:20px;max-height:90vh;overflow:auto;border:1px solid var(--border)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}
+.toast.show{opacity:1}
+
+@media (max-width:1000px){.build,.ops,.report,.center,.research,.awards,.teachergrid,.home{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:620px){.grid2,.seg,.seg2,.seg3{grid-template-columns:1fr}.ticket .cell{padding:5px 9px}.ticket b{font-size:.98rem}.topright{align-items:stretch}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top" id="top"></header>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Park sections"></nav>
+  <main id="view"></main>
+</div>
+<div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* =====================================================================
+   Park Tycoon: Math Edition — ENGINE (no DOM access in this file)
+   Sections: utilities · catalog · park rules · simulation · math engine
+   ===================================================================== */
+const PT = (() => {
+
+/* ---------- utilities ---------- */
+const ri = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmt = n => Number(n).toLocaleString('en-US');
+const money = n => (n < 0 ? '−$' : '$') + fmt(Math.abs(Math.round(n)));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const same = (a, b) => Math.abs(a - b) < 1e-9;
+function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- constants (all game values are fictional) ---------- */
+const C = {
+  COLS: 20, ROWS: 14, ENTRANCE: { x: 9, y: 13 },
+  OPEN_MIN: 600,            // park open 10 hours
+  WAGE: 120,                // $15/hour × 8-hour shift
+  HOURLY: 15, SHIFT: 8,
+  GS_RATIO: 45,             // 1 guest-services worker per 45 guests
+  MEAL_CASE: 24, MEAL_CASE_COST: 60,
+  MERCH_CASE: 12, MERCH_CASE_COST: 72,
+  DEF_FOOD: 9, DEF_MERCH: 15,
+  PATH_COST: 500,
+  MAX_GUESTS: 9999          // gate limit keeps guest counts at four digits
+};
+const ZONES = {
+  start: { x0: 0, x1: 13, y0: 4, y1: 13 },
+  north: { name: 'North field', x0: 0, x1: 13, y0: 0, y1: 3, price: [8, 12] },   // price per plot in $1,000s → randomized ×250
+  east: { name: 'East meadow', x0: 14, x1: 19, y0: 0, y1: 13, price: [7, 11] }
+};
+
+const CATALOG = {
+  carousel: { name: 'Carousel', emoji: '🎠', cat: 'ride', w: 2, h: 2, cost: 180000, upkeep: 900, cap: 40, cycle: 5, price: 4, appeal: 120 },
+  teacups: { name: 'Spinning teacups', emoji: '☕', cat: 'ride', w: 2, h: 2, cost: 260000, upkeep: 1200, cap: 36, cycle: 4, price: 5, appeal: 140 },
+  bumper: { name: 'Bumper cars', emoji: '🚗', cat: 'ride', w: 2, h: 2, cost: 220000, upkeep: 1100, cap: 20, cycle: 5, price: 5, appeal: 150 },
+  ferris: { name: 'Ferris wheel', emoji: '🎡', cat: 'ride', w: 2, h: 2, cost: 650000, upkeep: 2400, cap: 96, cycle: 15, price: 6, appeal: 220 },
+  coaster: { name: 'Roller coaster', emoji: '🎢', cat: 'ride', w: 4, h: 2, cost: 2400000, upkeep: 8500, cap: 24, cycle: 3, price: 10, appeal: 420 },
+  flume: { name: 'Log flume', emoji: '🛶', cat: 'ride', w: 3, h: 2, cost: 1100000, upkeep: 4200, cap: 16, cycle: 3, price: 8, appeal: 280, water: true, unlock: { days: 2 } },
+  drop: { name: 'Drop tower', emoji: '🗼', cat: 'ride', w: 2, h: 2, cost: 900000, upkeep: 3600, cap: 16, cycle: 3, price: 8, appeal: 300, unlock: { days: 3 } },
+  rapids: { name: 'River rapids', emoji: '🌊', cat: 'ride', w: 3, h: 3, cost: 1600000, upkeep: 5200, cap: 12, cycle: 2, price: 9, appeal: 330, water: true, unlock: { stars: 15 } },
+  mega: { name: 'Mega coaster', emoji: '🐉', cat: 'ride', w: 5, h: 2, cost: 3900000, upkeep: 12000, cap: 32, cycle: 3, price: 14, appeal: 620, unlock: { profit: 1000000 } },
+  burger: { name: 'Burger stand', emoji: '🍔', cat: 'food', w: 1, h: 1, cost: 45000, upkeep: 300, serve: 400, appeal: 30 },
+  pizza: { name: 'Pizza restaurant', emoji: '🍕', cat: 'food', w: 2, h: 1, cost: 120000, upkeep: 700, serve: 900, appeal: 50 },
+  icecream: { name: 'Ice cream cart', emoji: '🍦', cat: 'food', w: 1, h: 1, cost: 30000, upkeep: 200, serve: 300, appeal: 30, unlock: { days: 1 } },
+  gift: { name: 'Gift shop', emoji: '🎁', cat: 'shop', w: 1, h: 1, cost: 60000, upkeep: 350, serve: 300, appeal: 25 },
+  photo: { name: 'Photo booth', emoji: '📸', cat: 'shop', w: 1, h: 1, cost: 35000, upkeep: 150, serve: 200, appeal: 20, unlock: { stars: 5 } },
+  restroom: { name: 'Restrooms', emoji: '🚻', cat: 'service', w: 1, h: 1, cost: 25000, upkeep: 250, serve: 700, appeal: 0 },
+  tree: { name: 'Tree', emoji: '🌳', cat: 'decor', w: 1, h: 1, cost: 2000, upkeep: 0, appeal: 0 },
+  pine: { name: 'Pine tree', emoji: '🌲', cat: 'decor', w: 1, h: 1, cost: 2000, upkeep: 0, appeal: 0 },
+  flowers: { name: 'Flower bed', emoji: '🌷', cat: 'decor', w: 1, h: 1, cost: 800, upkeep: 0, appeal: 0 },
+  bench: { name: 'Bench', emoji: '🪑', cat: 'decor', w: 1, h: 1, cost: 600, upkeep: 0, appeal: 0 },
+  lamp: { name: 'Lantern', emoji: '🏮', cat: 'decor', w: 1, h: 1, cost: 1000, upkeep: 0, appeal: 0 },
+  fountain: { name: 'Fountain', emoji: '⛲', cat: 'decor', w: 1, h: 1, cost: 15000, upkeep: 0, appeal: 0 },
+  rock: { name: 'Boulder', emoji: '🪨', cat: 'decor', w: 1, h: 1, cost: 700, upkeep: 0, appeal: 0 }
+};
+for (let i = 0; i < 4; i++) CATALOG['theme' + i] = { name: 'Theme decoration', emoji: null, cat: 'decor', w: 1, h: 1, cost: 3000, upkeep: 0, appeal: 0 };
+const THEMES = {
+  jungle: { name: 'Jungle expedition', icon: '🌴', land: '#3E8E5A', decor: ['🌴', '🦜', '🐒', '🌺'] },
+  space: { name: 'Space station', icon: '🚀', land: '#3B4380', decor: ['🪐', '🛸', '☄️', '🌌'] },
+  ocean: { name: 'Ocean kingdom', icon: '🌊', land: '#2A8597', decor: ['🐚', '🐬', '🪸', '🦀'] },
+  sweets: { name: 'Sugar city', icon: '🍭', land: '#C06A98', decor: ['🍭', '🧁', '🍩', '🍬'] },
+  castle: { name: 'Castle quest', icon: '🏰', land: '#6A8C4E', decor: ['🏰', '🐉', '🛡️', '👑'] }
+};
+const COLORS = ['#E63946', '#F4A261', '#E9C46A', '#2A9D8F', '#457B9D', '#8E7DBE', '#F28482', '#FFFFFF'];
+const EVENTS = [
+  { id: 'none', w: 6, emoji: '🌤️', title: 'A regular day', text: 'Clear skies and a normal crowd.', guest: 1, water: 1, food: 1, happy: 0 },
+  { id: 'rain', w: 2, emoji: '🌧️', title: 'Afternoon rain', text: 'Rain keeps some guests home and slows down water rides.', guest: 0.8, water: 0.5, food: 1, happy: -3 },
+  { id: 'heat', w: 2, emoji: '☀️', title: 'Heat wave', text: 'Hot weather sends guests to water rides and food stands.', guest: 1, water: 1.5, food: 1.15, happy: -1 },
+  { id: 'festival', w: 2, emoji: '🎉', title: 'Festival day', text: 'A town festival brings extra guests.', guest: 1.3, water: 1, food: 1.1, happy: 3 },
+  { id: 'tour', w: 1, emoji: '🚌', title: 'Tour buses arrive', text: 'Tour groups add guests all day.', guest: 1.15, water: 1, food: 1.05, happy: 0 },
+  { id: 'breakdown', w: 2, emoji: '🔧', title: 'Ride breakdown', text: 'One ride needs repairs and can only run half the day.', guest: 1, water: 1, food: 1, happy: -2, breakdown: true }
+];
+
+/* ---------- park rules ---------- */
+const idx = (x, y) => y * C.COLS + x;
+const isRide = o => CATALOG[o.type] && CATALOG[o.type].cat === 'ride';
+function levelMult(o) { return 1 + 0.25 * ((o.level || 1) - 1); }
+function objStats(o) {
+  const d = CATALOG[o.type], m = levelMult(o);
+  return {
+    appeal: Math.round(d.appeal * (1 + 0.2 * ((o.level || 1) - 1))),
+    cap: d.cap ? Math.round(d.cap * m) : 0,
+    cycle: d.cycle || 0,
+    serve: d.serve ? Math.round(d.serve * m) : 0,
+    upkeep: Math.round(d.upkeep * m)
+  };
+}
+function upgradeCost(o) { const d = CATALOG[o.type]; const lv = o.level || 1; if (lv >= 3) return null; return Math.round(d.cost * (lv === 1 ? 0.5 : 0.75)); }
+function zoneOf(x, y) { for (const [k, z] of Object.entries(ZONES)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return k; return null; }
+function landOpen(st, x, y) { if (x < 0 || y < 0 || x >= C.COLS || y >= C.ROWS) return false; const z = zoneOf(x, y); return z === 'start' || !!(st.land && st.land[z]); }
+function zonePlots(k) { const z = ZONES[k]; return { cols: z.x1 - z.x0 + 1, rows: z.y1 - z.y0 + 1 }; }
+function occupancy(st) {
+  const occ = new Array(C.COLS * C.ROWS).fill(null);
+  for (const o of st.objects) for (let dy = 0; dy < o.h; dy++) for (let dx = 0; dx < o.w; dx++) occ[idx(o.x + dx, o.y + dy)] = o.id;
+  return occ;
+}
+function canPlace(st, w, h, x, y, ignoreId) {
+  const occ = occupancy(st), paths = new Set(st.paths);
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+    const X = x + dx, Y = y + dy;
+    if (!landOpen(st, X, Y)) return { ok: false, reason: 'That spot goes past your land. Buy more land or pick another spot.' };
+    if (X === C.ENTRANCE.x && Y === C.ENTRANCE.y) return { ok: false, reason: 'Keep the entrance clear.' };
+    const o = occ[idx(X, Y)];
+    if (o !== null && o !== ignoreId) return { ok: false, reason: 'Something is already built there.' };
+    if (paths.has(idx(X, Y))) return { ok: false, reason: 'There’s a path there. Remove it first or pick another spot.' };
+  }
+  return { ok: true };
+}
+function reach(st) {
+  const paths = new Set(st.paths), seen = new Set(), q = [];
+  const start = idx(C.ENTRANCE.x, C.ENTRANCE.y); seen.add(start); q.push(start);
+  while (q.length) {
+    const i = q.shift(), x = i % C.COLS, y = Math.floor(i / C.COLS);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= C.COLS || Y >= C.ROWS) continue;
+      const j = idx(X, Y); if (!seen.has(j) && paths.has(j)) { seen.add(j); q.push(j); }
+    }
+  }
+  const ok = new Set();
+  for (const o of st.objects) {
+    if (CATALOG[o.type].cat === 'decor') continue;
+    let touch = false;
+    for (let dy = -1; dy <= o.h && !touch; dy++) for (let dx = -1; dx <= o.w && !touch; dx++) {
+      const edge = (dy === -1 || dy === o.h) !== (dx === -1 || dx === o.w); // 4-neighbors only, no corners
+      if (!edge) continue;
+      const X = o.x + dx, Y = o.y + dy; if (X < 0 || Y < 0 || X >= C.COLS || Y >= C.ROWS) continue;
+      if (seen.has(idx(X, Y))) touch = true;
+    }
+    if (touch) ok.add(o.id);
+  }
+  return ok;
+}
+function unlockState(st, type) {
+  const u = CATALOG[type].unlock; if (!u) return { open: true };
+  if (u.days) return { open: st.daysRun >= u.days, need: `Run the park for ${u.days} day${u.days > 1 ? 's' : ''}` };
+  if (u.stars) return { open: st.stars >= u.stars, need: `Earn ${u.stars} math stars` };
+  if (u.profit) return { open: st.totalProfit >= u.profit, need: `Earn ${money(u.profit)} in total profit` };
+  return { open: true };
+}
+function crewsNeeded(st) {
+  let n = 0;
+  for (const o of st.objects) { const c = CATALOG[o.type].cat; n += c === 'ride' ? 3 : c === 'food' ? 2 : (c === 'shop' || c === 'service') ? 1 : 0; }
+  return n;
+}
+function decorCount(st) { return st.objects.filter(o => CATALOG[o.type].cat === 'decor').length; }
+
+/* ---------- simulation ---------- */
+function ridePrice(st, o) { const p = st.prices.ride[o.type]; return Number.isFinite(p) ? p : CATALOG[o.type].price; }
+function priceFactor(price, fair) { return clamp(1.5 - 0.5 * price / Math.max(1, fair), 0.25, 1.4); }
+function parkScore(st, R) {
+  let s = 0;
+  for (const o of st.objects) {
+    if (!R.has(o.id)) continue; const c = CATALOG[o.type].cat, a = objStats(o).appeal;
+    if (c === 'ride') s += a; else if (c === 'food' || c === 'shop') s += 0.4 * a;
+  }
+  return Math.round(s + Math.min(decorCount(st), 40) * 6);
+}
+function fairAdmission(st, score) { return Math.max(5, Math.round(score / (st.prices.model === 'pop' ? 22 : 55))); }
+function guestEstimate(st, event) {
+  const R = reach(st); const rides = st.objects.filter(o => isRide(o) && R.has(o.id));
+  if (!rides.length) return 0;
+  const score = parkScore(st, R);
+  const pf = priceFactor(st.prices.admission, fairAdmission(st, score));
+  const rep = 0.6 + st.happiness / 250;
+  const ev = event ? event.guest : 1, mode = st.mode === 'challenge' ? 0.9 : 1;
+  return clamp(Math.round((300 + score * 6) * pf * rep * ev * mode), 0, C.MAX_GUESTS);
+}
+function demandModel(st, G, event) {
+  const R = reach(st);
+  const rides = st.objects.filter(o => isRide(o) && R.has(o.id));
+  const totalAppeal = rides.reduce((s, o) => s + objStats(o).appeal, 0) || 1;
+  const W = st.prices.model === 'pop' ? 6 : 4;
+  const rideRows = rides.map(o => {
+    const s = objStats(o), d = CATALOG[o.type];
+    let f = st.prices.model === 'ppr' ? clamp(1.4 - 0.4 * ridePrice(st, o) / d.price, 0.2, 1.4) : 1;
+    if (d.water && event) f *= event.water;
+    const want = Math.min(G * 2, Math.round(G * W * s.appeal / totalAppeal * f));
+    return { id: o.id, o, want };
+  });
+  const foods = st.objects.filter(o => CATALOG[o.type].cat === 'food' && R.has(o.id));
+  const shops = st.objects.filter(o => CATALOG[o.type].cat === 'shop' && R.has(o.id));
+  const rest = st.objects.filter(o => CATALOG[o.type].cat === 'service' && R.has(o.id));
+  const foodCap = foods.reduce((s, o) => s + objStats(o).serve, 0);
+  const shopCap = shops.reduce((s, o) => s + objStats(o).serve, 0);
+  const restCap = rest.reduce((s, o) => s + objStats(o).serve, 0);
+  const mealWant = Math.round(G * 0.9 * clamp(1.5 - 0.5 * st.prices.food / C.DEF_FOOD, 0.2, 1.4) * (event ? event.food : 1));
+  const merchWant = Math.round(G * 0.35 * clamp(1.5 - 0.5 * st.prices.merch / C.DEF_MERCH, 0.2, 1.4));
+  return { R, rideRows, foodCap, shopCap, restCap, mealWant, merchWant, mealsExpected: Math.min(mealWant, foodCap), merchExpected: Math.min(merchWant, shopCap) };
+}
+function pickEvent(st, day) {
+  const rng = seeded(hashStr(st.id + ':' + day));
+  const list = EVENTS.map(e => ({ ...e, w: st.mode === 'challenge' && (e.id === 'breakdown' || e.id === 'rain') ? e.w * 2 : e.w }));
+  const tot = list.reduce((s, e) => s + e.w, 0); let r = rng() * tot, ev = list[0];
+  for (const e of list) { r -= e.w; if (r < 0) { ev = e; break; } }
+  if (st.daysRun === 0) ev = EVENTS[0]; // opening day is calm
+  const out = { id: ev.id };
+  if (ev.breakdown) {
+    const R = reach(st); const rides = st.objects.filter(o => isRide(o) && R.has(o.id));
+    if (!rides.length) return { id: 'none' };
+    out.rideId = rides[Math.floor(rng() * rides.length)].id;
+  }
+  return out;
+}
+function eventInfo(e) { return EVENTS.find(x => x.id === (e && e.id)) || EVENTS[0]; }
+function simulateDay(st, today) {
+  const ev = eventInfo(today.event), G = today.guests;
+  const dm = demandModel(st, G, ev);
+  const crews = crewsNeeded(st), gsNeed = Math.ceil(G / C.GS_RATIO);
+  const required = crews + gsNeed, scheduled = today.staff;
+  const staffFactor = required ? Math.min(1, scheduled / required) : 1;
+  const rows = dm.rideRows.map(r => {
+    const s = objStats(r.o); let capDay = Math.floor(C.OPEN_MIN / s.cycle) * s.cap;
+    const broken = today.event && today.event.rideId === r.id;
+    if (broken) capDay = Math.floor(capDay / 2);
+    capDay = Math.floor(capDay * staffFactor);
+    const riders = Math.min(r.want, capDay);
+    const price = st.prices.model === 'ppr' ? ridePrice(st, r.o) : 0;
+    return { id: r.id, name: r.o.name, emoji: CATALOG[r.o.type].emoji, want: r.want, capDay, riders, price, revenue: riders * price, broken };
+  });
+  const foodCap = Math.floor(dm.foodCap * staffFactor), shopCap = Math.floor(dm.shopCap * staffFactor);
+  const mealsSold = Math.max(0, Math.min(dm.mealWant, foodCap, st.inv.meals));
+  const merchSold = Math.max(0, Math.min(dm.merchWant, shopCap, st.inv.merch));
+  const income = [
+    ['Admission tickets', G * st.prices.admission, `${fmt(G)} × $${st.prices.admission}`],
+    ['Ride tickets', rows.reduce((s, r) => s + r.revenue, 0), st.prices.model === 'pop' ? 'Included in admission' : 'Riders × ride prices'],
+    ['Food', mealsSold * st.prices.food, `${fmt(mealsSold)} × $${st.prices.food}`],
+    ['Gifts and photos', merchSold * st.prices.merch, `${fmt(merchSold)} × $${st.prices.merch}`]
+  ];
+  const upkeepBase = st.objects.reduce((s, o) => s + objStats(o).upkeep, 0);
+  const upkeep = st.mode === 'challenge' ? Math.round(upkeepBase * 1.5) : upkeepBase;
+  const broke = rows.find(r => r.broken);
+  const repairs = broke ? objStats(st.objects.find(o => o.id === broke.id)).upkeep * 3 : 0;
+  const expenses = [
+    ['Staff wages', scheduled * C.WAGE, `${scheduled} × $${C.WAGE}`],
+    ['Upkeep and maintenance', upkeep, st.mode === 'challenge' ? 'Challenge mode: upkeep × 1.5' : 'All attractions'],
+    ['Repairs', repairs, broke ? `${broke.name} breakdown` : 'None'],
+    ['Supplies ordered today', today.suppliesSpent || 0, 'Already paid when ordered']
+  ];
+  const totalIn = income.reduce((s, l) => s + l[1], 0), totalOut = expenses.reduce((s, l) => s + l[1], 0);
+  const profit = totalIn - totalOut, cashChange = profit + (today.suppliesSpent || 0);
+  // happiness
+  const wantSum = rows.reduce((s, r) => s + r.want, 0), unmet = rows.reduce((s, r) => s + (r.want - r.riders), 0);
+  const unmetRide = wantSum ? unmet / wantSum : 0;
+  const unmetFood = dm.mealWant ? (dm.mealWant - mealsSold) / dm.mealWant : 0;
+  const types = new Set(st.objects.filter(isRide).map(o => o.type)).size;
+  const score = parkScore(st, dm.R), pf = priceFactor(st.prices.admission, fairAdmission(st, score));
+  const parts = [
+    ['Starting point', 55],
+    ['Decorations', Math.round(Math.min(decorCount(st), 30) / 2)],
+    ['Ride variety', Math.min(types, 8) * 2],
+    ['Ride lines', -Math.round(30 * unmetRide)],
+    ['Food', -Math.round(15 * unmetFood)],
+    ['Restrooms', G > dm.restCap ? -Math.round(12 * (1 - dm.restCap / Math.max(1, G))) : 0],
+    ['Staffing', -Math.round(15 * (1 - staffFactor))],
+    ['Ticket value', pf >= 1.15 ? 5 : pf < 0.6 ? -8 : 0],
+    ['Smooth management', today.bonus || 0],
+    ['Today’s event', ev.happy]
+  ];
+  parts.forEach(p => { p[1] = p[1] + 0; });
+  const target = clamp(parts.reduce((s, p) => s + p[1], 0), 5, 100);
+  const newHappy = Math.round(st.happiness + (target - st.happiness) * 0.6);
+  const notes = [];
+  rows.filter(r => r.want > r.riders).forEach(r => notes.push(`${fmt(r.want - r.riders)} guests gave up waiting for ${r.name}. More capacity, an upgrade, or more staff would help.`));
+  if (st.inv.meals < dm.mealWant && mealsSold === st.inv.meals) notes.push(`You ran out of food supplies. ${fmt(dm.mealWant - mealsSold)} meals went unsold.`);
+  else if (foodCap < dm.mealWant) notes.push(`Food stands couldn’t serve everyone. ${fmt(dm.mealWant - mealsSold)} guests didn’t get food.`);
+  if (merchSold < Math.min(dm.merchWant, shopCap) && merchSold === st.inv.merch) notes.push(`Your shops ran out of gifts. ${fmt(Math.min(dm.merchWant, shopCap) - merchSold)} more could have sold. Order gift cases before opening.`);
+  if (G > dm.restCap) notes.push(`Restrooms can handle ${fmt(dm.restCap)} guests, but ${fmt(G)} came.`);
+  if (staffFactor < 1) notes.push(`You scheduled ${scheduled} staff but needed ${required}. Everything ran slower.`);
+  if (pf < 0.6) notes.push('Guests felt admission was too expensive for what your park offers.');
+  if (broke) notes.push(`${broke.name} broke down and ran half the day. Repairs cost ${money(repairs)}.`);
+  return { day: today.day, event: ev, eventRide: broke ? broke.name : null, guests: G, rows, income, expenses, totalIn, totalOut, profit, cashChange,
+    mealsSold, merchSold, mealWant: dm.mealWant, merchWant: dm.merchWant, staff: { scheduled, required, crews, gsNeed },
+    happiness: { before: st.happiness, target, after: newHappy, parts }, notes };
+}
+
+/* ---------- MATH ENGINE ---------- */
+const STANDARDS = {
+  '5.NR.2.1': 'Multiply multi-digit whole numbers',
+  '5.NR.2.2': 'Divide multi-digit whole numbers',
+  '5.NR.5.1': 'Numerical expressions and order of operations'
+};
+const SKILLS = {
+  mul_bulk: { std: '5.NR.2.1', label: 'Find totals with multiplication' },
+  mul_multistep: { std: '5.NR.2.1', label: 'Multi-step multiplication' },
+  mul_capacity: { std: '5.NR.2.1', label: 'Ride capacity' },
+  mul_compare: { std: '5.NR.2.1', label: 'Compare deals' },
+  div_equal: { std: '5.NR.2.2', label: 'Divide into equal groups' },
+  div_roundup: { std: '5.NR.2.2', label: 'Remainders: one more group' },
+  div_drop: { std: '5.NR.2.2', label: 'Remainders: only complete groups' },
+  div_leftover: { std: '5.NR.2.2', label: 'Remainders: what’s left over' },
+  div_breakeven: { std: '5.NR.2.2', label: 'Break-even sales' },
+  expr_eval: { std: '5.NR.5.1', label: 'Evaluate expressions' },
+  expr_write: { std: '5.NR.5.1', label: 'Write expressions' },
+  expr_parens: { std: '5.NR.5.1', label: 'Place parentheses' },
+  open_budget: { std: '5.NR.2.1', label: 'Plan within a budget (open-ended)' },
+  open_strategies: { std: '5.NR.5.1', label: 'Two strategies (open-ended)' }
+};
+const MIS = {
+  added: 'Added instead of multiplying',
+  placevalue: 'Place value error (off by a factor of 10)',
+  onesonly: 'Multiplied by only one digit of a factor',
+  zero: 'Missing zero in a partial product',
+  slip: 'Computation slip (close, not exact)',
+  floor_not_ceil: 'Ignored a remainder that needed one more group',
+  ceil_not_floor: 'Rounded up when only complete groups count',
+  quotient_for_rem: 'Gave the quotient when the remainder was asked',
+  decimal_quotient: 'Wrote a decimal instead of interpreting the remainder',
+  mult_for_div: 'Multiplied instead of dividing',
+  first_step: 'Stopped after the first step',
+  l2r: 'Worked left to right instead of following order of operations',
+  ignored_grouping: 'Ignored parentheses or brackets',
+  missing_numbers: 'Expression left out numbers from the problem',
+  constraint: 'Plan didn’t meet every condition'
+};
+
+/* number parsing: accepts 1,234 · $1,234 · 1234.00 · 1234 dollars */
+function parseNumber(s) {
+  const t = String(s == null ? '' : s).trim().replace(/^\$\s*/, '').replace(/\s*(dollars?|buses|cases|staff|riders|guests|tickets|cycles|[a-z ]+)$/i, '').replace(/\s/g, '');
+  if (!t) return NaN;
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  return NaN;
+}
+/* expression parsing: + − × ÷ ( ) [ ] { }, implicit multiplication like 3(4+5) */
+function tokenize(src) {
+  const s = String(src || '').replace(/\s+/g, ''); const t = []; let i = 0;
+  if (!s) return { err: 'Type an expression first.' };
+  while (i < s.length) {
+    const c = s[i];
+    if (/[0-9.]/.test(c)) {
+      let j = i; while (j < s.length && /[0-9.,]/.test(s[j])) j++;
+      let raw = s.slice(i, j); while (raw.endsWith(',')) { raw = raw.slice(0, -1); j--; }
+      if (raw.includes(',')) { if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw)) raw = raw.replace(/,/g, ''); else return { err: `“${raw}” has a comma in an odd spot.` }; }
+      if (!/^\d+(\.\d+)?$/.test(raw)) return { err: `“${raw}” isn’t a number I can read.` };
+      t.push({ k: 'n', v: Number(raw) }); i = j; continue;
+    }
+    if (c === '$') { i++; continue; }
+    if (c === '+') { t.push({ k: 'op', v: '+' }); i++; continue; }
+    if (c === '-' || c === '−' || c === '–') { t.push({ k: 'op', v: '-' }); i++; continue; }
+    if ('*×xX·'.includes(c)) { t.push({ k: 'op', v: '*' }); i++; continue; }
+    if ('/÷'.includes(c)) { t.push({ k: 'op', v: '/' }); i++; continue; }
+    if ('([{'.includes(c)) { t.push({ k: 'open', v: c }); i++; continue; }
+    if (')]}'.includes(c)) { t.push({ k: 'close', v: c }); i++; continue; }
+    return { err: `I can’t read “${c}”. Use numbers, + − × ÷ and parentheses.` };
+  }
+  return { tokens: t };
+}
+function evalTokens(tokens, mode) { // mode: 'normal' | 'l2r' (left to right, still honors grouping) | 'flat' (ignores grouping)
+  let p = 0; const nums = [];
+  const match = { '(': ')', '[': ']', '{': '}' };
+  const toks = mode === 'flat' ? tokens.filter(t => t.k !== 'open' && t.k !== 'close') : tokens;
+  function factor() {
+    const t = toks[p];
+    if (!t) throw new Error('The expression ends too early.');
+    if (t.k === 'n') { p++; nums.push(t.v); return t.v; }
+    if (t.k === 'open') { p++; const v = expr(); const c = toks[p]; if (!c || c.k !== 'close') throw new Error('A parenthesis or bracket isn’t closed.'); if (c.v !== match[t.v]) throw new Error('Match each opening symbol with the same kind of closing symbol.'); p++; return v; }
+    throw new Error('Check the order of your numbers and symbols.');
+  }
+  function apply(a, op, b) { if (op === '/' && b === 0) throw new Error('You can’t divide by zero.'); return op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b; }
+  function implicit() { const t = toks[p]; return t && (t.k === 'open') && p > 0 && (toks[p - 1].k === 'n' || toks[p - 1].k === 'close'); }
+  function term() { let v = factor(); for (;;) { const t = toks[p]; if (t && t.k === 'op' && (t.v === '*' || t.v === '/')) { p++; v = apply(v, t.v, factor()); } else if (implicit()) { v = apply(v, '*', factor()); } else return v; } }
+  function expr() {
+    if (mode === 'l2r') { let v = factor(); for (;;) { const t = toks[p]; if (t && t.k === 'op') { p++; v = apply(v, t.v, factor()); } else if (implicit()) v = apply(v, '*', factor()); else return v; } }
+    let v = term(); for (;;) { const t = toks[p]; if (t && t.k === 'op' && (t.v === '+' || t.v === '-')) { p++; v = apply(v, t.v, term()); } else return v; }
+  }
+  const v = expr();
+  if (p < toks.length) throw new Error(toks[p].k === 'close' ? 'There’s an extra closing parenthesis.' : 'Check the order of your numbers and symbols.');
+  return { value: v, nums };
+}
+function evalExpr(src, mode) {
+  const tk = tokenize(src); if (tk.err) return { err: tk.err };
+  try { const r = evalTokens(tk.tokens, mode || 'normal'); return { value: r.value, nums: r.nums, tokens: tk.tokens }; }
+  catch (e) { return { err: e.message }; }
+}
+function usesAll(nums, required) { const pool = nums.slice(); for (const r of required) { const i = pool.findIndex(n => same(n, r)); if (i < 0) return false; pool.splice(i, 1); } return true; }
+const showExpr = s => s.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/([+×÷−])/g, ' $1 ').replace(/\s+/g, ' ').trim();
+
+/* misconception detectors */
+function mulMis(v, a, b) {
+  const c = a * b; if (!Number.isFinite(v)) return null;
+  if (same(v, a + b)) return 'added';
+  if (same(v * 10, c) || same(v, c * 10)) return 'placevalue';
+  const ao = a % 10, at = a - ao, bo = b % 10, bt = b - bo;
+  if ((ao && same(v, b * ao)) || (bo && same(v, a * bo)) || (at && same(v, b * at)) || (bt && same(v, a * bt))) return 'onesonly';
+  if (same(v, b * ao + b * at / 10) || same(v, a * bo + a * bt / 10)) return 'zero';
+  if (c && Math.abs(v - c) / c < 0.03) return 'slip';
+  return null;
+}
+function divMis(v, N, d, mode) {
+  const q = Math.floor(N / d), r = N % d; if (!Number.isFinite(v)) return null;
+  if (!Number.isInteger(v) && Math.abs(v - N / d) < 0.6) return 'decimal_quotient';
+  if (same(v, N * d)) return 'mult_for_div';
+  if (mode === 'ceil' && same(v, q) && r) return 'floor_not_ceil';
+  if (mode === 'floor' && same(v, q + 1) && r) return 'ceil_not_floor';
+  if (mode === 'rem' && same(v, q)) return 'quotient_for_rem';
+  if (same(v, q * 10) || same(v * 10, q)) return 'placevalue';
+  return null;
+}
+function tens(n) { return n - n % 10; }
+
+/* problem builders */
+function numProblem(o) {
+  const unit = o.unit || '';
+  return {
+    skill: o.skill, std: SKILLS[o.skill].std, tier: o.tier, text: o.text, explain: !!o.explain,
+    fields: [{ key: 'a', label: o.label || `Your answer${unit ? ' (' + unit + ')' : ''}`, type: 'number' }],
+    hints: o.hints, solution: o.solution, answer: o.answer, answerText: o.answerText || fmt(o.answer) + (unit ? ' ' + unit : ''),
+    check(vals) {
+      const v = parseNumber(vals.a);
+      if (Number.isNaN(v)) return { ok: false, invalid: true, msg: 'Type a number, like 1,250 or $1,250.' };
+      if (same(v, o.answer)) return { ok: true };
+      let mis = o.detect ? o.detect(v) : null;
+      if (!mis && o.steps && o.steps.some(s => same(v, s))) mis = 'first_step';
+      return { ok: false, mis };
+    }
+  };
+}
+function exprWriteProblem(o) {
+  return {
+    skill: o.skill || 'expr_write', std: SKILLS[o.skill || 'expr_write'].std, tier: o.tier, text: o.text, explain: !!o.explain,
+    fields: [{ key: 'e', label: 'Your expression', type: 'expr' }, { key: 'v', label: `Its value${o.unit ? ' (' + o.unit + ')' : ''}`, type: 'number' }],
+    hints: o.hints, solution: o.solution, answer: o.answer, answerText: `${o.sample} = ${fmt(o.answer)}`,
+    check(vals) {
+      const r = evalExpr(vals.e);
+      if (r.err) return { ok: false, invalid: true, msg: r.err };
+      const v = parseNumber(vals.v);
+      if (!same(r.value, o.answer)) {
+        const l2r = evalExpr(vals.e, 'l2r');
+        if (!l2r.err && same(l2r.value, o.answer)) return { ok: false, mis: 'l2r', msg: 'Your expression gives the right total only if you work left to right. Add parentheses so the order of operations matches the story.' };
+        return { ok: false, msg: `Your expression equals ${fmt(+r.value.toFixed(4))}. Check that it matches the story.` };
+      }
+      if (!usesAll(r.nums, o.required)) return { ok: false, mis: 'missing_numbers', msg: `Your expression has the right value, but use every number from the story (${o.required.map(fmt).join(', ')}) so a reader can see your thinking.` };
+      if (Number.isNaN(v)) return { ok: false, invalid: true, msg: 'Now type the value of your expression.' };
+      if (!same(v, o.answer)) return { ok: false, msg: 'Your expression is right. Check the value you typed.' };
+      return { ok: true };
+    }
+  };
+}
+
+/* generators: each takes tier (1–3). Deeper tiers add steps and reasoning, not just bigger numbers. */
+const GEN = {};
+const ITEMS = [['lamp posts', 245, 385], ['benches', 180, 320], ['trash cans', 125, 215], ['picnic tables', 260, 480], ['sun umbrellas', 145, 295], ['ride lights', 135, 265]];
+const twoDig = () => { let q = ri(14, 96); if (q % 10 === 0) q++; return q; };
+GEN.mul_bulk = t => {
+  const [it, lo, hi] = pick(ITEMS); const q = twoDig(), p = ri(lo, hi);
+  if (t === 1) { const a = q * p; return numProblem({ skill: 'mul_bulk', tier: t, unit: 'dollars', answer: a,
+    text: `You’re buying ${q} ${it} for your park. Each one costs $${p}. What is the total cost?`,
+    hints: [`This is ${q} equal groups of $${p}.`, `Break ${q} into ${tens(q)} + ${q % 10}. Multiply each part by ${p}.`, `${tens(q)} × ${p} = ${fmt(tens(q) * p)} and ${q % 10} × ${p} = ${fmt((q % 10) * p)}. Add the partial products.`],
+    solution: `${q} × $${p} = $${fmt(a)}`, detect: v => mulMis(v, q, p) }); }
+  if (t === 2) { const [it2, lo2, hi2] = pick(ITEMS.filter(x => x[0] !== it)); const q2 = twoDig(), p2 = ri(lo2, hi2), a1 = q * p, a2 = q2 * p2, a = a1 + a2;
+    return numProblem({ skill: 'mul_bulk', tier: t, unit: 'dollars', answer: a, steps: [a1, a2],
+      text: `Your order has ${q} ${it} at $${p} each and ${q2} ${it2} at $${p2} each. What is the total cost of the order?`,
+      hints: ['There are two groups to price. Find each cost, then combine them.', `First find ${q} × ${p}.`, `${q} × ${p} = ${fmt(a1)}. Now find ${q2} × ${p2} and add.`],
+      solution: `${q} × $${p} = $${fmt(a1)}; ${q2} × $${p2} = $${fmt(a2)}; $${fmt(a1)} + $${fmt(a2)} = $${fmt(a)}`, detect: v => mulMis(v, q, p) }); }
+  const r = ri(3, 9), a = (q - r) * p;
+  return numProblem({ skill: 'mul_bulk', tier: t, unit: 'dollars', answer: a, steps: [q * p, r * p], explain: true,
+    text: `You ordered ${q} ${it} at $${p} each. ${r} arrived broken, so the supplier refunded those. How much did you pay in the end? Then explain a second way you could solve it.`,
+    hints: ['You pay for every one that wasn’t broken.', `You could find ${q} × ${p} and subtract the refund, or multiply only the ones you kept.`, `You kept ${q} − ${r} = ${q - r}. Multiply ${q - r} × ${p}.`],
+    solution: `(${q} − ${r}) × $${p} = ${q - r} × $${p} = $${fmt(a)}, or $${fmt(q * p)} − $${fmt(r * p)} = $${fmt(a)}`, detect: v => mulMis(v, q - r, p) });
+};
+GEN.mul_multistep = t => {
+  if (t === 1) { const s = twoDig(), pay = ri(104, 168), a = s * pay;
+    return numProblem({ skill: 'mul_multistep', tier: t, unit: 'dollars', answer: a,
+      text: `${s} ride operators each earn $${pay} for a shift. What is the total pay for all of them?`,
+      hints: [`Equal groups: ${s} workers, $${pay} each.`, `Try ${tens(s)} × ${pay} first.`, `${tens(s)} × ${pay} = ${fmt(tens(s) * pay)}. Add ${s % 10} × ${pay} = ${fmt((s % 10) * pay)}.`],
+      solution: `${s} × $${pay} = $${fmt(a)}`, detect: v => mulMis(v, s, pay) }); }
+  if (t === 2) { const s = twoDig(), h = ri(12, 19), hr = pick([6, 7, 8, 9]), per = h * hr, a = s * per;
+    return numProblem({ skill: 'mul_multistep', tier: t, unit: 'dollars', answer: a, steps: [per, s * h], explain: true,
+      text: `${s} staff each earn $${h} an hour and work ${hr} hours. What is the total pay? Explain which two numbers you multiplied first and why.`,
+      hints: ['There are three factors. You can multiply them in any order.', `One way: find what one worker earns, ${h} × ${hr}.`, `One worker earns $${per}. Now multiply by ${s} workers.`],
+      solution: `$${h} × ${hr} = $${per} per worker; ${s} × $${per} = $${fmt(a)}`, detect: v => mulMis(v, s, per) }); }
+  const a1 = twoDig(), p1 = ri(112, 136), a2 = ri(12, 38), p2 = ri(140, 176), a = a1 * p1 + a2 * p2;
+  return numProblem({ skill: 'mul_multistep', tier: t, unit: 'dollars', answer: a, steps: [a1 * p1, a2 * p2],
+    text: `Today you have ${a1} operators earning $${p1} each and ${a2} mechanics earning $${p2} each. What is today’s total payroll?`,
+    hints: ['Two groups of workers are paid differently. Price each group.', `Operators: ${a1} × ${p1}.`, `Operators cost $${fmt(a1 * p1)}. Find ${a2} × ${p2}, then add.`],
+    solution: `${a1} × $${p1} = $${fmt(a1 * p1)}; ${a2} × $${p2} = $${fmt(a2 * p2)}; total $${fmt(a)}`, detect: v => mulMis(v, a1, p1) });
+};
+GEN.mul_capacity = t => {
+  const rides = [['Comet coaster', 24, 3], ['Sky wheel', 48, 12], ['Pirate ship', 36, 6], ['Bumper arena', 20, 5], ['Teacup twirl', 32, 4]];
+  const [n, cap, cyc] = pick(rides);
+  if (t === 1) { const cyc2 = ri(105, 290); const a = cyc2 * cap;
+    return numProblem({ skill: 'mul_capacity', tier: t, unit: 'riders', answer: a,
+      text: `The ${n} runs ${cyc2} times a day and carries ${cap} riders each time. How many riders can it carry in a day?`,
+      hints: [`${cyc2} groups of ${cap}.`, `Break ${cap} into ${tens(cap)} + ${cap % 10}.`, `${cyc2} × ${tens(cap)} = ${fmt(cyc2 * tens(cap))}. Add ${cyc2} × ${cap % 10}.`],
+      solution: `${cyc2} × ${cap} = ${fmt(a)} riders`, detect: v => mulMis(v, cyc2, cap) }); }
+  const mins = pick([540, 600, 660, 720]), runs = Math.floor(mins / cyc), a = runs * cap;
+  if (t === 2) return numProblem({ skill: 'mul_capacity', tier: t, unit: 'riders', answer: a, steps: [runs],
+    text: `The ${n} takes ${cyc} minutes per ride and carries ${cap} riders. The park is open ${mins} minutes. How many riders can it carry today? Only count complete rides.`,
+    hints: ['First find how many complete rides fit in the day.', `${mins} ÷ ${cyc}. Ignore any leftover minutes.`, `It runs ${runs} times. Multiply ${runs} × ${cap}.`],
+    solution: `${mins} ÷ ${cyc} = ${runs}${mins % cyc ? ' R' + (mins % cyc) : ''} rides; ${runs} × ${cap} = ${fmt(a)} riders`, detect: v => mulMis(v, runs, cap) });
+  let [n2, cap2, cyc2] = pick(rides.filter(r => r[0] !== n)); const runs2 = Math.floor(mins / cyc2), b = runs2 * cap2; const diff = Math.abs(a - b);
+  if (diff === 0) return GEN.mul_capacity(2);
+  return numProblem({ skill: 'mul_capacity', tier: t, unit: 'riders', answer: diff, steps: [a, b], explain: true,
+    text: `The ${n} carries ${cap} riders every ${cyc} minutes. The ${n2} carries ${cap2} riders every ${cyc2} minutes. In a ${mins}-minute day, how many more riders can the busier ride carry? Explain how you know which ride is busier.`,
+    hints: ['Find each ride’s total for the day, then compare.', `${n}: ${mins} ÷ ${cyc} complete rides, then multiply by ${cap}.`, `${n} carries ${fmt(a)}. Now find the ${n2}’s total and subtract.`],
+    solution: `${n}: ${runs} × ${cap} = ${fmt(a)}; ${n2}: ${runs2} × ${cap2} = ${fmt(b)}; difference ${fmt(diff)}`, detect: () => null });
+};
+GEN.mul_compare = t => {
+  const q1 = ri(24, 48), p1 = ri(180, 260), q2 = ri(24, 48), p2 = ri(180, 260); const A = q1 * p1, B = q2 * p2;
+  if (t === 1) { const a = A;
+    return numProblem({ skill: 'mul_compare', tier: t, unit: 'dollars', answer: a,
+      text: `Supplier A sells crates of souvenir cups for $${p1} each. You need ${q1} crates. What will Supplier A charge?`,
+      hints: [`${q1} crates × $${p1}.`, `Break ${q1} into ${tens(q1)} + ${q1 % 10}.`, `${tens(q1)} × ${p1} = ${fmt(tens(q1) * p1)}.`], solution: `${q1} × $${p1} = $${fmt(a)}`, detect: v => mulMis(v, q1, p1) }); }
+  const fee = t === 3 ? ri(4, 9) * 100 : 0, A2 = A, B2 = B + fee; const save = Math.abs(A2 - B2);
+  if (save === 0) return GEN.mul_compare(t);
+  return numProblem({ skill: 'mul_compare', tier: t, unit: 'dollars', answer: save, steps: [A, B, B2], explain: t === 3,
+    text: `Supplier A offers ${q1} boxes of glow sticks at $${p1} a box. Supplier B offers ${q2} boxes at $${p2} a box${fee ? ` plus a $${fmt(fee)} delivery fee` : ''}. How much less does the cheaper order cost?${t === 3 ? ' Which would you choose if Supplier B’s boxes held more glow sticks? Explain.' : ''}`,
+    hints: ['Find the total for each supplier first.', `Supplier A: ${q1} × ${p1} = ${fmt(A)}.`, `Supplier B: ${q2} × ${p2}${fee ? ' + ' + fmt(fee) : ''}. Subtract the smaller total from the larger.`],
+    solution: `A: $${fmt(A)}; B: $${fmt(B2)}; difference $${fmt(save)}`, detect: v => mulMis(v, q1, p1) });
+};
+GEN.div_equal = t => {
+  const d = ri(12, 48), q = ri(36, 199), N = d * q;
+  if (t === 1) return numProblem({ skill: 'div_equal', tier: t, unit: 'balloons', answer: q,
+    text: `You have ${fmt(N)} balloons to split equally among ${d} balloon carts. How many balloons does each cart get?`,
+    hints: [`${fmt(N)} ÷ ${d}. Estimate first: about how many groups of ${d} fit?`, `Try ${d} × 100 = ${fmt(d * 100)}. Is that too much or too little?`, `Use partial quotients: subtract ${d} × ${Math.floor(q / 10) * 10} = ${fmt(d * Math.floor(q / 10) * 10)} first.`],
+    solution: `${fmt(N)} ÷ ${d} = ${q}`, detect: v => divMis(v, N, d, 'exact') });
+  if (t === 2) { const boxes = ri(12, 36), per = ri(24, 60); const N2 = boxes * per; const d2 = pick([8, 12, 16, 24, 32].filter(x => N2 % x === 0)) || boxes; const a = N2 / d2;
+    return numProblem({ skill: 'div_equal', tier: t, unit: 'prizes', answer: a, steps: [N2],
+      text: `You bought ${boxes} boxes with ${per} prizes in each. You’ll share all the prizes equally among ${d2} game booths. How many prizes does each booth get?`,
+      hints: ['First find the total number of prizes.', `${boxes} × ${per} = ${fmt(N2)} prizes.`, `Now divide ${fmt(N2)} ÷ ${d2}.`], solution: `${boxes} × ${per} = ${fmt(N2)}; ${fmt(N2)} ÷ ${d2} = ${a}`, detect: v => divMis(v, N2, d2, 'exact') }); }
+  return numProblem({ skill: 'div_equal', tier: t, unit: 'stands', answer: d, explain: true,
+    text: `You packed ${fmt(N)} cups of lemonade into equal groups of ${q}, one group per stand. How many stands got lemonade? Explain how you could check your answer with multiplication.`,
+    hints: ['You know the total and the size of each group. You need the number of groups.', `${fmt(N)} ÷ ${q}.`, `Estimate: ${q} × 10 = ${fmt(q * 10)}. How many tens fit?`], solution: `${fmt(N)} ÷ ${q} = ${d}; check: ${d} × ${q} = ${fmt(N)}`, detect: v => divMis(v, N, q, 'exact') });
+};
+GEN.div_roundup = t => {
+  const ctx = pick([['guests', 'tram cars', 'hold'], ['students', 'buses', 'hold'], ['guests', 'boats', 'seat'], ['riders', 'coaster trains', 'carry']]);
+  const d = ri(14, 56); let N = ri(1100, 9800); if (N % d === 0) N++;
+  if (t === 1) { const a = Math.ceil(N / d);
+    return numProblem({ skill: 'div_roundup', tier: t, unit: ctx[1], answer: a,
+      text: `${fmt(N)} ${ctx[0]} need a ride. Each of your ${ctx[1]} can ${ctx[2]} ${d}. How many ${ctx[1]} do you need so everyone gets on?`,
+      hints: [`Divide ${fmt(N)} by ${d}.`, 'Look at the remainder. Do those people still need a ride?', `${fmt(N)} ÷ ${d} = ${Math.floor(N / d)} R${N % d}. The leftover ${N % d} need one more.`],
+      solution: `${fmt(N)} ÷ ${d} = ${Math.floor(N / d)} R${N % d}, so ${a} ${ctx[1]}`, detect: v => divMis(v, N, d, 'ceil') }); }
+  if (t === 2) { const per = pick([2, 3]), G = Math.floor(N / per) || 1000, M = G * per, a = Math.ceil(M / 24);
+    return numProblem({ skill: 'div_roundup', tier: t, unit: 'cases', answer: a, steps: [M], explain: true,
+      text: `${fmt(G)} guests will each eat about ${per} snacks. Snacks come in cases of 24. How many cases should you order so you don’t run out? Explain what you did with the remainder.`,
+      hints: ['Find the total number of snacks first.', `${fmt(G)} × ${per} = ${fmt(M)} snacks.`, `${fmt(M)} ÷ 24 = ${Math.floor(M / 24)} R${M % 24}.`],
+      solution: `${fmt(G)} × ${per} = ${fmt(M)}; ${fmt(M)} ÷ 24 = ${Math.floor(M / 24)} R${M % 24}${M % 24 ? ', round up to ' + a : ''}`, detect: v => divMis(v, M, 24, 'ceil') }); }
+  const have = ri(180, 900), need = Math.max(N, have + 500), short = need - have, a = Math.ceil(short / d);
+  return numProblem({ skill: 'div_roundup', tier: t, unit: 'boxes', answer: a, steps: [short],
+    text: `You need ${fmt(need)} paper cups for the weekend and already have ${fmt(have)}. Cups come in boxes of ${d}. How many boxes should you buy?`,
+    hints: ['You don’t need to buy cups you already have.', `${fmt(need)} − ${fmt(have)} = ${fmt(short)} more cups.`, `${fmt(short)} ÷ ${d} = ${Math.floor(short / d)} R${short % d}.`],
+    solution: `${fmt(need)} − ${fmt(have)} = ${fmt(short)}; ${fmt(short)} ÷ ${d} = ${Math.floor(short / d)} R${short % d}${short % d ? ' → ' + a : ''} boxes`, detect: v => divMis(v, short, d, 'ceil') });
+};
+GEN.div_drop = t => {
+  const d = ri(12, 48); let N = ri(1100, 9800); if (N % d === 0) N++;
+  if (t === 1) { const a = Math.floor(N / d);
+    return numProblem({ skill: 'div_drop', tier: t, unit: 'boxes', answer: a,
+      text: `You’re packing ${fmt(N)} keychains into gift boxes of ${d}. Only full boxes go on the shelf. How many full boxes can you make?`,
+      hints: [`${fmt(N)} ÷ ${d}.`, 'A box that isn’t full doesn’t count.', `${fmt(N)} ÷ ${d} = ${a} R${N % d}.`], solution: `${fmt(N)} ÷ ${d} = ${a} R${N % d}, so ${a} full boxes`, detect: v => divMis(v, N, d, 'floor') }); }
+  const hrs = pick([9, 10, 11, 12]), m = hrs * 60, c = pick([7, 11, 13, 14, 17, 18, 22]), runs = Math.floor(m / c);
+  if (t === 2) return numProblem({ skill: 'div_drop', tier: t, unit: 'runs', answer: runs, steps: [m],
+    text: `The park is open ${hrs} hours. The rapids ride takes ${c} minutes per run. How many complete runs can it make?`,
+    hints: ['Change hours to minutes first.', `${hrs} × 60 = ${m} minutes.`, `${m} ÷ ${c} = ${runs} R${m % c}.`], solution: `${hrs} × 60 = ${m}; ${m} ÷ ${c} = ${runs} R${m % c} → ${runs} runs`, detect: v => divMis(v, m, c, 'floor') });
+  const cap = ri(12, 30), a = runs * cap;
+  return numProblem({ skill: 'div_drop', tier: t, unit: 'riders', answer: a, steps: [m, runs], explain: true,
+    text: `The park is open ${hrs} hours. A ride takes ${c} minutes per run and carries ${cap} riders. How many riders can it carry today? Explain why you didn’t round up.`,
+    hints: ['Three steps: minutes, complete runs, riders.', `${hrs} × 60 = ${m} minutes; ${m} ÷ ${c} = ${runs} R${m % c}.`, `${runs} complete runs × ${cap} riders.`],
+    solution: `${m} ÷ ${c} = ${runs} R${m % c}; ${runs} × ${cap} = ${fmt(a)}`, detect: v => mulMis(v, runs, cap) });
+};
+GEN.div_leftover = t => {
+  const d = ri(13, 48); let N = ri(1100, 9800); if (N % d === 0) N++; const q = Math.floor(N / d), r = N % d;
+  if (t === 1) return numProblem({ skill: 'div_leftover', tier: t, unit: 'tokens', answer: r,
+    text: `${fmt(N)} game tokens are shared equally among ${d} arcade machines. Each machine gets the same number. How many tokens are left over?`,
+    hints: [`Divide ${fmt(N)} by ${d}.`, 'The question asks for the leftover part, not how many each machine gets.', `${d} × ${q} = ${fmt(d * q)}. How far is that from ${fmt(N)}?`],
+    solution: `${fmt(N)} ÷ ${d} = ${q} R${r}. ${r} tokens are left over.`, detect: v => divMis(v, N, d, 'rem') });
+  if (t === 2) return numProblem({ skill: 'div_leftover', tier: t, unit: 'tokens', answer: d - r, steps: [r],
+    text: `${fmt(N)} tokens are shared equally among ${d} machines, with some left over. How many more tokens would you need so every machine could get one more?`,
+    hints: ['Find the remainder first.', `${fmt(N)} ÷ ${d} = ${q} R${r}.`, `One more each needs ${d} tokens. You already have ${r} extra.`], solution: `${fmt(N)} ÷ ${d} = ${q} R${r}; ${d} − ${r} = ${d - r}`, detect: v => same(v, r) ? 'first_step' : divMis(v, N, d, 'rem') });
+  const bonus = ri(4000, 9999), staff = ri(13, 38), each = Math.floor(bonus / staff), left = bonus % staff;
+  return numProblem({ skill: 'div_leftover', tier: t, unit: 'dollars', answer: each, explain: true,
+    text: `You’re splitting a $${fmt(bonus)} bonus equally among ${staff} workers in whole dollars. How much does each worker get? What would you do with the leftover dollars? Explain.`,
+    hints: [`${fmt(bonus)} ÷ ${staff}.`, 'Whole dollars only, so look at the quotient.', `${staff} × ${each} = ${fmt(staff * each)}.`], solution: `${fmt(bonus)} ÷ ${staff} = ${each} R${left}. Each gets $${each}; $${left} is left over.`, detect: v => divMis(v, bonus, staff, 'floor') });
+};
+GEN.div_breakeven = t => {
+  const price = ri(11, 24);
+  if (t === 1) { let cost = ri(1200, 9800); if (cost % price === 0) cost++; const a = Math.ceil(cost / price);
+    return numProblem({ skill: 'div_breakeven', tier: t, unit: 'tickets', answer: a,
+      text: `Running the Thunder Run coaster costs $${fmt(cost)} a day. Tickets are $${price}. How many tickets must you sell to cover the cost?`,
+      hints: [`${fmt(cost)} ÷ ${price}.`, 'If tickets fall a little short, have you covered the cost?', `${fmt(cost)} ÷ ${price} = ${Math.floor(cost / price)} R${cost % price}.`],
+      solution: `${fmt(cost)} ÷ ${price} = ${Math.floor(cost / price)} R${cost % price} → ${a} tickets`, detect: v => divMis(v, cost, price, 'ceil') }); }
+  const up = ri(1500, 4500), staff = ri(8, 18), wage = 120, cost = up + staff * wage, a = Math.ceil(cost / price);
+  if (t === 2) return numProblem({ skill: 'div_breakeven', tier: t, unit: 'tickets', answer: a, steps: [staff * wage, cost],
+    text: `A ride costs $${fmt(up)} a day in upkeep. It also needs ${staff} workers paid $${wage} each. Tickets are $${price}. How many tickets cover the ride’s daily costs?`,
+    hints: ['Find the total daily cost first.', `${staff} × ${wage} = ${fmt(staff * wage)}. Add the upkeep.`, `Total ${fmt(cost)}. Divide by ${price}.`],
+    solution: `${staff} × $${wage} = $${fmt(staff * wage)}; + $${fmt(up)} = $${fmt(cost)}; ÷ $${price} = ${Math.floor(cost / price)} R${cost % price} → ${a}`, detect: v => divMis(v, cost, price, 'ceil') });
+  const sold = ri(40, Math.max(41, a - 20)), more = Math.max(0, a - sold);
+  return numProblem({ skill: 'div_breakeven', tier: t, unit: 'tickets', answer: more, steps: [cost, a], explain: true,
+    text: `A ride costs $${fmt(up)} in upkeep plus ${staff} workers at $${wage} each per day. Tickets are $${price}, and you’ve sold ${sold} so far today. How many more tickets must you sell to cover today’s costs? Explain your steps.`,
+    hints: ['Find the total cost, then the total tickets needed, then subtract what’s sold.', `Total cost: $${fmt(cost)}.`, `$${fmt(cost)} ÷ $${price} → ${a} tickets needed in all.`],
+    solution: `$${fmt(cost)} ÷ $${price} → ${a} tickets; ${a} − ${sold} = ${more}`, detect: v => same(v, a) ? 'first_step' : divMis(v, cost, price, 'ceil') });
+};
+function exprFromParts(parts) { return parts.join(' '); }
+GEN.expr_eval = t => {
+  let e, val, l2r, flat;
+  for (let k = 0; k < 40; k++) {
+    if (t === 1) { const a = ri(12, 60), b = ri(3, 9), c = ri(12, 45); e = `${a} + ${b} × ${c}`; }
+    else if (t === 2) { const a = ri(12, 48), b = ri(6, 30), c = ri(3, 9), d = ri(10, 60); e = `(${a} + ${b}) × ${c} − ${d}`; }
+    else { const a = ri(12, 36), b = ri(4, 9), d = pick([4, 6, 8, 12]); let c = ri(10, 60); const inner = a * b - c; const fix = inner % d; c += fix; e = `[(${a} × ${b}) − ${c}] ÷ ${d} + ${ri(5, 25)}`; }
+    const raw = e.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+    val = evalExpr(raw).value; l2r = evalExpr(raw, 'l2r').value; flat = evalExpr(raw, 'flat').value;
+    if (Number.isInteger(val) && val > 0 && !same(val, l2r) && (t === 1 || !same(val, flat))) break;
+  }
+  return numProblem({ skill: 'expr_eval', tier: t, answer: val, label: 'Value of the expression',
+    text: `A ride designer wrote this expression for the number of light bulbs on a ride: <span class="ex">${e}</span>. What is its value?`,
+    hints: [t === 1 ? 'Which comes first: addition or multiplication?' : 'Start inside the grouping symbols.', t === 3 ? 'Work inside the parentheses, then the rest of the brackets.' : 'After grouping symbols, multiply and divide from left to right.', 'Add and subtract last, from left to right.'],
+    solution: `${e} = ${fmt(val)}`, detect: v => same(v, l2r) ? 'l2r' : same(v, flat) ? 'ignored_grouping' : null });
+};
+GEN.expr_write = t => {
+  if (t === 1) { const n = ri(3, 9), p = ri(14, 38), m = ri(4, 12), a = n * p + m;
+    return exprWriteProblem({ tier: t, answer: a, required: [n, p, m], unit: 'dollars', sample: `${n} × ${p} + ${m}`,
+      text: `A family buys ${n} admission tickets at $${p} each and one $${m} parking pass. Write an expression for the total cost, then find its value.`,
+      hints: ['Which part is equal groups? That part uses multiplication.', `${n} tickets at $${p} is ${n} × ${p}. What gets added?`, `Try ${n} × ${p} + ${m}.`], solution: `${n} × ${p} + ${m} = ${fmt(a)}` }); }
+  if (t === 2) { const g = ri(11, 28), k = ri(3, 6), p = ri(12, 25), park = ri(5, 15), a = g * (k * p + park);
+    return exprWriteProblem({ tier: t, answer: a, required: [g, k, p, park], unit: 'dollars', sample: `${g} × (${k} × ${p} + ${park})`,
+      text: `${g} groups visit the park. Each group has ${k} people paying $${p} each, plus one $${park} parking pass per group. Write one expression for what all the groups pay together, then find its value.`,
+      hints: ['First write what ONE group pays.', `One group: ${k} × ${p} + ${park}.`, `Put one group’s cost in parentheses and multiply by ${g}.`], solution: `${g} × (${k} × ${p} + ${park}) = ${fmt(a)}`, explain: true }); }
+  const g = ri(520, 980), adm = ri(15, 24), staff = ri(10, 24), w = 120, up = ri(1500, 3800), a = g * adm - (staff * w + up);
+  return exprWriteProblem({ tier: t, answer: a, required: [g, adm, staff, w, up], unit: 'dollars', sample: `${g} × ${adm} − (${staff} × ${w} + ${up})`, explain: true,
+    text: `On a quiet day, ${g} guests paid $${adm} admission. You paid ${staff} workers $${w} each, plus $${fmt(up)} in upkeep. Write one expression for the day’s profit, then find its value. Explain why you used grouping symbols (or why you didn’t need them).`,
+    hints: ['Profit = money in − money out.', `Money in: ${g} × ${adm}. Money out has two parts.`, `Group the costs: (${staff} × ${w} + ${up}).`], solution: `${g} × ${adm} − (${staff} × ${w} + ${up}) = ${fmt(a)}` });
+};
+GEN.expr_parens = t => {
+  for (let k = 0; k < 60; k++) {
+    let nums, ops;
+    if (t === 1) { nums = [ri(3, 12), ri(3, 12), ri(3, 12)]; ops = shuffle(['+', '×'].slice()).concat([]); }
+    else { nums = [ri(2, 15), ri(2, 15), ri(2, 15), ri(2, 9)]; ops = [pick(['+', '−']), '×', pick(['+', '−', '×'])]; shuffle(ops); }
+    let plain = String(nums[0]); for (let i = 0; i < ops.length; i++) plain += ` ${ops[i]} ${nums[i + 1]}`;
+    const conv = s => s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+    const base = evalExpr(conv(plain)).value;
+    // try groupings of two or three adjacent numbers
+    const opts = [];
+    for (let i = 0; i < nums.length - 1; i++) for (let j = i + 1; j < nums.length; j++) {
+      if (i === 0 && j === nums.length - 1) continue;
+      let s = ''; for (let n = 0; n < nums.length; n++) { if (n === i) s += '('; s += nums[n]; if (n === j) s += ')'; if (n < ops.length) s += ` ${ops[n]} `; }
+      const v = evalExpr(conv(s)).value; if (Number.isInteger(v) && v > 0 && !same(v, base)) opts.push([s, v]);
+    }
+    if (!opts.length) continue;
+    const [sol, target] = pick(opts);
+    const plainTokens = tokenize(conv(plain)).tokens.map(x => x.v).join('|');
+    return {
+      skill: 'expr_parens', std: SKILLS.expr_parens.std, tier: t, explain: t > 1,
+      text: `The sign maker forgot the parentheses! Add one pair of parentheses to <span class="ex">${plain}</span> so it equals <b>${fmt(target)}</b>. Type the whole expression.${t > 1 ? ' Explain how you found where they go.' : ''}`,
+      fields: [{ key: 'e', label: 'Expression with parentheses', type: 'expr' }],
+      hints: [`Without parentheses it equals ${fmt(base)}. Parentheses change what happens first.`, 'Try putting parentheses around an addition or subtraction.', `Try grouping so that ${sol.match(/\(([^)]*)\)/)[1]} happens first.`],
+      solution: `${sol} = ${fmt(target)}`, answer: target, answerText: `${sol} = ${fmt(target)}`,
+      check(vals) {
+        const r = evalExpr(vals.e); if (r.err) return { ok: false, invalid: true, msg: r.err };
+        const stripped = r.tokens.filter(x => x.k !== 'open' && x.k !== 'close').map(x => x.v).join('|');
+        if (stripped !== plainTokens) return { ok: false, msg: 'Keep the same numbers and operations in the same order. Only add parentheses.' };
+        if (!same(r.value, target)) return { ok: false, msg: `That placement makes ${fmt(+r.value.toFixed(4))}. Try another spot.` };
+        return { ok: true };
+      }
+    };
+  }
+  return GEN.expr_eval(t);
+};
+GEN.open_budget = t => {
+  // guaranteed to have at least one solution: build from a known plan
+  const A = { n: 'burger stands', c: ri(36, 52) * 1000, s: 400 }, B = { n: 'ice cream carts', c: ri(22, 34) * 1000, s: 300 };
+  const x0 = ri(2, 6), y0 = ri(2, 6), budget = Math.ceil((x0 * A.c + y0 * B.c) / 10000) * 10000 + (t === 1 ? 40000 : 10000), need = x0 * A.s + y0 * B.s - (t === 1 ? 300 : 0);
+  return {
+    skill: 'open_budget', std: SKILLS.open_budget.std, tier: t, explain: true,
+    text: `Plan the food court. You can spend up to <b>$${fmt(budget)}</b>. Burger stands cost $${fmt(A.c)} and serve ${A.s} guests a day. Ice cream carts cost $${fmt(B.c)} and serve ${B.s} guests a day. You need to serve at least <b>${fmt(need)}</b> guests. Choose how many of each to buy. There’s more than one good answer. Defend your plan.`,
+    fields: [{ key: 'x', label: 'Burger stands', type: 'number' }, { key: 'y', label: 'Ice cream carts', type: 'number' }],
+    hints: ['Pick numbers, then check both rules: cost and guests served.', `Cost = burgers × ${fmt(A.c)} + carts × ${fmt(B.c)}. Guests = burgers × ${A.s} + carts × ${B.s}.`, `One plan that works: ${x0} burger stands and ${y0} carts. Can you find another?`],
+    solution: `Example: ${x0} × $${fmt(A.c)} + ${y0} × $${fmt(B.c)} = $${fmt(x0 * A.c + y0 * B.c)}; ${x0} × ${A.s} + ${y0} × ${B.s} = ${fmt(x0 * A.s + y0 * B.s)} guests`, answerText: `Any plan costing $${fmt(budget)} or less that serves ${fmt(need)} or more`,
+    check(vals) {
+      const x = parseNumber(vals.x), y = parseNumber(vals.y);
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) return { ok: false, invalid: true, msg: 'Type a whole number (0 or more) in each box.' };
+      const cost = x * A.c + y * B.c, served = x * A.s + y * B.s;
+      const msg = `Your plan costs ${x} × $${fmt(A.c)} + ${y} × $${fmt(B.c)} = $${fmt(cost)} and serves ${x} × ${A.s} + ${y} × ${B.s} = ${fmt(served)} guests.`;
+      if (cost > budget) return { ok: false, mis: 'constraint', msg: msg + ' That’s over budget.' };
+      if (served < need) return { ok: false, mis: 'constraint', msg: msg + ' That doesn’t serve enough guests.' };
+      return { ok: true, msg: msg + ` You have $${fmt(budget - cost)} left over.` };
+    }
+  };
+};
+GEN.open_strategies = t => {
+  const q = twoDig(), p = ri(105, 395), a = q * p;
+  return {
+    skill: 'open_strategies', std: SKILLS.open_strategies.std, tier: t, explain: true,
+    text: `You’re buying ${q} ride seats at $${p} each. Write <b>two different expressions</b> that both find the total cost, like breaking a number apart in two different ways. Then tell which strategy you’d rather use and why.`,
+    fields: [{ key: 'e1', label: 'Strategy 1', type: 'expr' }, { key: 'e2', label: 'Strategy 2', type: 'expr' }],
+    hints: [`Both must equal ${q} × ${p}, but look different.`, `You could split ${q} into ${tens(q)} + ${q % 10}: (${tens(q)} × ${p}) + (${q % 10} × ${p}).`, `Or split ${p}: ${q} × ${p - p % 100} + ${q} × ${p % 100}.`],
+    solution: `Examples: (${tens(q)} × ${p}) + (${q % 10} × ${p}) and ${q} × ${p - p % 100} + ${q} × ${p % 100}, both = ${fmt(a)}`, answer: a, answerText: `Two different expressions equal to ${fmt(a)}`,
+    check(vals) {
+      const r1 = evalExpr(vals.e1), r2 = evalExpr(vals.e2);
+      if (r1.err) return { ok: false, invalid: true, msg: 'Strategy 1: ' + r1.err };
+      if (r2.err) return { ok: false, invalid: true, msg: 'Strategy 2: ' + r2.err };
+      if (!same(r1.value, a)) return { ok: false, msg: `Strategy 1 equals ${fmt(+r1.value.toFixed(4))}, not the total cost.`, mis: evalExpr(vals.e1, 'l2r').value === a ? 'l2r' : null };
+      if (!same(r2.value, a)) return { ok: false, msg: `Strategy 2 equals ${fmt(+r2.value.toFixed(4))}, not the total cost.`, mis: evalExpr(vals.e2, 'l2r').value === a ? 'l2r' : null };
+      const norm = s => s.replace(/\s+/g, '').replace(/[×xX*]/g, '*');
+      if (norm(vals.e1) === norm(vals.e2)) return { ok: false, msg: 'Both expressions are the same. Find a different way for one of them.' };
+      if (r1.nums.length < 3 || r2.nums.length < 3) return { ok: false, msg: `Show a strategy, not just ${q} × ${p}. Break a number apart in each expression.` };
+      return { ok: true, msg: `Both expressions equal ${fmt(a)}.` };
+    }
+  };
+};
+
+/* park-context decision problems (numbers come from the live simulation) */
+const PARK = {
+  staff(G, crews, tier) {
+    const gs = Math.ceil(G / C.GS_RATIO), total = crews + gs, r = G % C.GS_RATIO;
+    if (tier === 1) return numProblem({ skill: 'div_roundup', tier, unit: 'workers', answer: gs,
+      text: `${fmt(G)} guests are expected today. Park rules say you need 1 guest-services worker for every ${C.GS_RATIO} guests. How many guest-services workers should you schedule?`,
+      hints: [`Divide ${fmt(G)} by ${C.GS_RATIO}.`, 'If guests are left over, do they still need someone?', `${fmt(G)} ÷ ${C.GS_RATIO} = ${Math.floor(G / C.GS_RATIO)} R${r}.`],
+      solution: `${fmt(G)} ÷ ${C.GS_RATIO} = ${Math.floor(G / C.GS_RATIO)} R${r}${r ? ' → ' + gs : ''}`, detect: v => divMis(v, G, C.GS_RATIO, 'ceil') });
+    return numProblem({ skill: 'div_roundup', tier, unit: 'staff', answer: total, steps: [gs],
+      text: `${fmt(G)} guests are expected. You need 1 guest-services worker for every ${C.GS_RATIO} guests, plus ${crews} crew members to run your rides, stands and restrooms. How many staff should you schedule in all?`,
+      hints: ['Two parts: guest services, then crews.', `${fmt(G)} ÷ ${C.GS_RATIO} = ${Math.floor(G / C.GS_RATIO)} R${r}. Round up if there’s a remainder.`, `${gs} guest-services workers + ${crews} crew.`],
+      solution: `${fmt(G)} ÷ ${C.GS_RATIO} → ${gs}; ${gs} + ${crews} = ${total}`, detect: v => same(v, gs) ? 'first_step' : divMis(v - crews, G, C.GS_RATIO, 'ceil') });
+  },
+  supplies(expected, stock, tier) {
+    const short = expected - stock, cases = Math.ceil(short / C.MEAL_CASE);
+    if (tier < 3) return numProblem({ skill: 'div_roundup', tier, unit: 'cases', answer: cases, steps: tier === 2 ? [short] : [],
+      text: tier === 1 ? `Your stands will need ${fmt(short)} more meals than you have in stock. Food supplies come in cases of ${C.MEAL_CASE} meals. How many cases should you order?`
+        : `Your stands expect to sell ${fmt(expected)} meals today. You have ${fmt(stock)} meals in stock. Supplies come in cases of ${C.MEAL_CASE}. How many cases should you order so you don’t run out?`,
+      hints: tier === 1 ? [`${fmt(short)} ÷ ${C.MEAL_CASE}.`, 'Can you buy part of a case?', `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE}.`]
+        : ['How many more meals do you need beyond what you have?', `${fmt(expected)} − ${fmt(stock)} = ${fmt(short)}.`, `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE}.`],
+      solution: `${fmt(short)} ÷ ${C.MEAL_CASE} = ${Math.floor(short / C.MEAL_CASE)} R${short % C.MEAL_CASE} → ${cases} cases`, detect: v => divMis(v, short, C.MEAL_CASE, 'ceil') });
+    const cost = cases * C.MEAL_CASE_COST;
+    const p = numProblem({ skill: 'div_roundup', tier, unit: 'dollars', answer: cost, steps: [short, cases],
+      text: `Your stands expect to sell ${fmt(expected)} meals, and you have ${fmt(stock)} in stock. Supplies come in cases of ${C.MEAL_CASE} meals that cost $${C.MEAL_CASE_COST} each. How much will the order cost if you buy just enough full cases?`,
+      hints: ['Three steps: meals still needed, cases, then cost.', `${fmt(short)} meals ÷ ${C.MEAL_CASE} → round up.`, `${cases} cases × $${C.MEAL_CASE_COST}.`],
+      solution: `${fmt(short)} ÷ ${C.MEAL_CASE} → ${cases} cases; ${cases} × $${C.MEAL_CASE_COST} = $${fmt(cost)}`, detect: v => mulMis(v, cases, C.MEAL_CASE_COST) });
+    p.cases = cases; return p;
+  },
+  wages(staff, tier) {
+    const a = staff * C.WAGE;
+    if (tier === 3) return exprWriteProblem({ tier, answer: a, required: [staff, C.HOURLY, C.SHIFT], unit: 'dollars', sample: `${staff} × ${C.HOURLY} × ${C.SHIFT}`,
+      text: `You scheduled ${staff} staff. Each earns $${C.HOURLY} an hour for an ${C.SHIFT}-hour shift. Write an expression for today’s total wages, then find its value.`,
+      hints: ['Three factors are multiplied.', `One worker earns ${C.HOURLY} × ${C.SHIFT}.`, `${staff} × ${C.HOURLY} × ${C.SHIFT}.`], solution: `${staff} × ${C.HOURLY} × ${C.SHIFT} = ${fmt(a)}` });
+    return numProblem({ skill: 'mul_multistep', tier, unit: 'dollars', answer: a, steps: [C.WAGE],
+      text: tier === 1 ? `You scheduled ${staff} staff today. Each is paid $${C.WAGE} for the shift. What will wages cost?`
+        : `You scheduled ${staff} staff. Each earns $${C.HOURLY} an hour for an ${C.SHIFT}-hour shift. What will wages cost today?`,
+      hints: tier === 1 ? [`${staff} × ${C.WAGE}.`, `Break ${staff} apart by place value.`, `${tens(staff)} × ${C.WAGE} = ${fmt(tens(staff) * C.WAGE)}.`] : ['Find one worker’s pay first.', `${C.HOURLY} × ${C.SHIFT} = ${C.WAGE}.`, `${staff} × ${C.WAGE}.`],
+      solution: `${staff} × $${C.WAGE} = $${fmt(a)}`, detect: v => mulMis(v, staff, C.WAGE) });
+  },
+  capacity(name, cap, cycle, tier) {
+    const runs = Math.floor(C.OPEN_MIN / cycle), a = runs * cap;
+    if (tier === 1) return numProblem({ skill: 'mul_capacity', tier, unit: 'riders', answer: a,
+      text: `${name} can run ${runs} times today and carries ${cap} riders each time. How many riders can it carry?`,
+      hints: [`${runs} × ${cap}.`, 'Break one factor apart by place value.', `${runs} × ${tens(cap) || cap} first.`], solution: `${runs} × ${cap} = ${fmt(a)}`, detect: v => mulMis(v, runs, cap) });
+    return numProblem({ skill: 'mul_capacity', tier, unit: 'riders', answer: a, steps: [runs],
+      text: `${name} takes ${cycle} minutes per ride and carries ${cap} riders. The park is open ${C.OPEN_MIN} minutes. How many riders can it carry today if every seat is filled on every complete ride?`,
+      hints: ['First find the number of complete rides.', `${C.OPEN_MIN} ÷ ${cycle} = ${runs}${C.OPEN_MIN % cycle ? ' R' + (C.OPEN_MIN % cycle) : ''}.`, `${runs} × ${cap}.`], solution: `${C.OPEN_MIN} ÷ ${cycle} → ${runs}; ${runs} × ${cap} = ${fmt(a)}`, detect: v => mulMis(v, runs, cap) });
+  },
+  breakeven(name, upkeep, price, tier) {
+    let cost = upkeep; if (cost % price === 0) cost += 0; const a = Math.ceil(cost / price);
+    return numProblem({ skill: 'div_breakeven', tier, unit: 'tickets', answer: a,
+      text: `${name} costs $${fmt(cost)} a day in upkeep. If ride tickets were $${price}, how many tickets would cover the upkeep?`,
+      hints: [`${fmt(cost)} ÷ ${price}.`, 'If you come up a little short, is the cost covered?', `${fmt(cost)} ÷ ${price} = ${Math.floor(cost / price)} R${cost % price}.`],
+      solution: `${fmt(cost)} ÷ ${price} = ${Math.floor(cost / price)} R${cost % price}${cost % price ? ' → ' + a : ''}`, detect: v => divMis(v, cost, price, 'ceil') });
+  },
+  land(zoneKey, perPlot, tier) {
+    const { cols, rows } = zonePlots(zoneKey), plots = cols * rows, a = plots * perPlot, z = ZONES[zoneKey];
+    return numProblem({ skill: 'mul_multistep', tier, unit: 'dollars', answer: a, steps: [plots],
+      text: `The ${z.name} has ${rows} rows of ${cols} plots. Each plot costs $${fmt(perPlot)}. What does the whole ${z.name.toLowerCase()} cost?`,
+      hints: ['First find how many plots there are.', `${rows} × ${cols} = ${plots} plots.`, `${plots} × $${fmt(perPlot)}.`], solution: `${rows} × ${cols} = ${plots}; ${plots} × $${fmt(perPlot)} = $${fmt(a)}`, detect: v => mulMis(v, plots, perPlot) });
+  },
+  contract(name, tier) {
+    const beams = twoDig(), per = ri(310, 890), bolts = ri(12, 40), boltPrice = ri(110, 240);
+    if (tier === 1) return numProblem({ skill: 'mul_bulk', tier, unit: 'dollars', answer: beams * per,
+      text: `The builder’s bill for ${name} lists ${beams} steel beams at $${per} each. What should that line of the bill say?`,
+      hints: [`${beams} × ${per}.`, `Break ${beams} into ${tens(beams)} + ${beams % 10}.`, `${tens(beams)} × ${per} = ${fmt(tens(beams) * per)}.`], solution: `${beams} × $${per} = $${fmt(beams * per)}`, detect: v => mulMis(v, beams, per) });
+    const a = beams * per + bolts * boltPrice;
+    return numProblem({ skill: 'mul_bulk', tier, unit: 'dollars', answer: a, steps: [beams * per, bolts * boltPrice],
+      text: `The builder’s bill for ${name} lists ${beams} steel beams at $${per} each and ${bolts} bolt kits at $${boltPrice} each. What should the bill’s total be for those two lines?`,
+      hints: ['Price each line, then add.', `${beams} × ${per} = ${fmt(beams * per)}.`, `Now ${bolts} × ${boltPrice}, then add.`], solution: `$${fmt(beams * per)} + $${fmt(bolts * boltPrice)} = $${fmt(a)}`, detect: v => mulMis(v, beams, per) });
+  },
+  audit(report, adm, tier) {
+    if (tier === 1) { const G = report.guests, a = G * adm;
+      return numProblem({ skill: 'mul_bulk', tier, unit: 'dollars', answer: a, text: `Check the books: ${fmt(G)} guests paid $${adm} admission. What should the admission line say?`,
+        hints: [`${fmt(G)} × ${adm}.`, 'Break the 2-digit factor apart.', `${fmt(G)} × ${tens(adm) || adm} first.`], solution: `${fmt(G)} × $${adm} = $${fmt(a)}`, detect: v => mulMis(v, G, adm) }); }
+    if (tier === 2) { const s = report.staff.scheduled, a = s * C.WAGE;
+      return numProblem({ skill: 'mul_multistep', tier, unit: 'dollars', answer: a, text: `Check the books: ${s} staff each earned $${C.HOURLY} an hour for ${C.SHIFT} hours. What should the wages line say?`,
+        hints: ['Find one worker’s pay first.', `${C.HOURLY} × ${C.SHIFT} = ${C.WAGE}.`, `${s} × ${C.WAGE}.`], solution: `${s} × $${C.WAGE} = $${fmt(a)}`, detect: v => mulMis(v, s, C.WAGE) }); }
+    const inc = report.income.filter(l => l[1] > 0).map(l => l[1]), out = report.expenses.filter(l => l[1] > 0).map(l => l[1]);
+    const a = report.profit; const sample = `${inc.join(' + ')} − (${out.join(' + ')})`;
+    return exprWriteProblem({ tier, answer: a, required: inc.concat(out), unit: 'dollars', sample, explain: true,
+      text: `Check the books: write one expression for today’s profit using every money-in line (${inc.map(n => '$' + fmt(n)).join(', ')}) and every money-out line (${out.map(n => '$' + fmt(n)).join(', ')}). Then find its value.`,
+      hints: ['Profit = total in − total out.', 'Group all the money-out amounts together.', `Try (in + in + …) − (out + out + …).`], solution: `${sample} = ${fmt(a)}` });
+  }
+};
+
+/* adaptive selection + records */
+function mastery(st, skill) { const m = st.math.mastery[skill]; return m || { tier: st.math.startTier || 1, attempts: 0, first: 0, streak: 0, miss: 0 }; }
+function tierFor(st, skill) { return clamp(mastery(st, skill).tier, 1, 3); }
+function isMastered(st, skill) { const m = mastery(st, skill); return m.tier === 3 && m.streak >= 2; }
+function pickSkill(st, opts) {
+  const o = opts || {}; let keys = Object.keys(SKILLS);
+  if (o.std) keys = keys.filter(k => SKILLS[k].std === o.std);
+  const recent = st.math.log.slice(-4).map(l => l.skill);
+  const weights = keys.map(k => { let w = 1; if (isMastered(st, k)) w *= 0.2; if (recent.includes(k)) w *= 0.25; const m = mastery(st, k); if (m.attempts && m.first / m.attempts < 0.6) w *= 1.6; return w; });
+  let r = Math.random() * weights.reduce((s, w) => s + w, 0);
+  for (let i = 0; i < keys.length; i++) { r -= weights[i]; if (r < 0) return keys[i]; }
+  return keys[0];
+}
+function makeProblem(st, skill) { return GEN[skill](tierFor(st, skill)); }
+function record(st, p, res, source) {
+  const m = { ...mastery(st, p.skill) };
+  m.attempts++;
+  if (res.firstTry) { m.first++; m.streak++; m.miss = 0; if (m.streak >= 2 && m.tier < 3) { m.tier++; m.streak = 0; } }
+  else { m.streak = 0; m.miss++; if (m.miss >= 2 && m.tier > 1) { m.tier--; m.miss = 0; } }
+  st.math.mastery[p.skill] = m;
+  st.math.log.push({ t: Date.now(), day: st.day, skill: p.skill, std: p.std, tier: p.tier, ok: !!res.ok, firstTry: !!res.firstTry, attempts: res.attempts, hints: res.hints, revealed: !!res.revealed, mis: res.mis || [], source, expl: res.explanation ? String(res.explanation).slice(0, 600) : '' });
+  if (st.math.log.length > 600) st.math.log.splice(0, st.math.log.length - 600);
+}
+function summary(st) {
+  const log = st.math.log, by = {};
+  for (const s of Object.keys(STANDARDS)) by[s] = { attempts: 0, first: 0, solved: 0 };
+  const mis = {};
+  for (const l of log) { const b = by[l.std]; if (!b) continue; b.attempts++; if (l.firstTry) b.first++; if (l.ok) b.solved++; for (const k of l.mis || []) mis[k] = (mis[k] || 0) + 1; }
+  const mastered = Object.keys(SKILLS).filter(k => isMastered(st, k));
+  return { by, mis, mastered, total: log.length };
+}
+
+/* save validation / repair */
+function freshPark(opts) {
+  const o = opts || {};
+  return {
+    v: 2, app: 'park-tycoon-math', id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
+    created: Date.now(), updated: Date.now(), playerCode: String(o.playerCode || '').slice(0, 12), parkName: String(o.parkName || 'My Park').slice(0, 30),
+    theme: THEMES[o.theme] ? o.theme : 'jungle', mode: o.mode === 'challenge' ? 'challenge' : 'standard',
+    cash: o.budget || 5000000, startBudget: o.budget || 5000000, day: 1, daysRun: 0, totalProfit: 0, happiness: 70, stars: 0,
+    objects: [], paths: [idx(9, 12), idx(9, 11), idx(9, 10)], land: { north: false, east: false }, nextId: 1,
+    prices: { admission: 25, model: 'pop', ride: {}, food: C.DEF_FOOD, merch: C.DEF_MERCH }, inv: { meals: 0, merch: 0 },
+    ledger: [], history: [], today: null, lastReport: null,
+    math: { log: [], mastery: {}, startTier: o.startTier || 1, assignedDone: {} },
+    time: { build: 0, manage: 0, math: 0, research: 0 }, achievements: {},
+    research: { missions: {}, predictions: [] }, seenSkills: {}
+  };
+}
+function validatePark(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('That isn’t a park save file.');
+  const s = raw.state && raw.app === 'park-tycoon-math-file' ? raw.state : raw;
+  if (s.app !== 'park-tycoon-math' || s.v !== 2) throw new Error('That file isn’t from Park Tycoon: Math Edition.');
+  const f = freshPark({}); const out = { ...f, ...s };
+  const num = (v, d, lo, hi) => Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : d;
+  out.cash = num(s.cash, f.cash, -1e9, 1e10); out.day = num(s.day, 1, 1, 100000); out.daysRun = num(s.daysRun, 0, 0, 100000);
+  out.totalProfit = num(s.totalProfit, 0, -1e10, 1e11); out.happiness = num(s.happiness, 70, 0, 100); out.stars = num(s.stars, 0, 0, 1e6);
+  out.parkName = String(s.parkName || 'My Park').slice(0, 30); out.playerCode = String(s.playerCode || '').slice(0, 12);
+  out.theme = THEMES[s.theme] ? s.theme : 'jungle'; out.mode = s.mode === 'challenge' ? 'challenge' : 'standard';
+  out.land = { north: !!(s.land && s.land.north), east: !!(s.land && s.land.east) };
+  out.paths = Array.isArray(s.paths) ? [...new Set(s.paths.filter(i => Number.isInteger(i) && i >= 0 && i < C.COLS * C.ROWS))] : f.paths;
+  out.paths = out.paths.filter(i => landOpen(out, i % C.COLS, Math.floor(i / C.COLS)) && i !== idx(C.ENTRANCE.x, C.ENTRANCE.y));
+  out.objects = []; let maxId = 0;
+  for (const o of Array.isArray(s.objects) ? s.objects : []) {
+    if (!o || !CATALOG[o.type] || !Number.isInteger(o.x) || !Number.isInteger(o.y)) continue;
+    const d = CATALOG[o.type]; const rot = o.rot ? 1 : 0; const w = rot ? d.h : d.w, h = rot ? d.w : d.h;
+    const clean = { id: Number.isInteger(o.id) ? o.id : 0, type: o.type, x: o.x, y: o.y, w, h, rot, level: num(o.level, 1, 1, 3), color: COLORS.includes(o.color) ? o.color : null, name: String(o.name || d.name).slice(0, 24), invested: num(o.invested, d.cost, 0, 1e9) };
+    if (!clean.id || out.objects.some(x => x.id === clean.id)) clean.id = ++maxId + 100000;
+    if (!canPlace(out, w, h, clean.x, clean.y, null).ok) continue;
+    out.objects.push(clean); maxId = Math.max(maxId, clean.id);
+  }
+  out.nextId = Math.max(num(s.nextId, 1, 1, 1e9), maxId + 1);
+  const pr = s.prices || {};
+  out.prices = { admission: num(pr.admission, 25, 0, 150), model: pr.model === 'ppr' ? 'ppr' : 'pop', ride: {}, food: num(pr.food, C.DEF_FOOD, 1, 40), merch: num(pr.merch, C.DEF_MERCH, 1, 80) };
+  for (const [k, v] of Object.entries(pr.ride || {})) if (CATALOG[k] && Number.isFinite(v)) out.prices.ride[k] = clamp(Math.round(v), 0, 40);
+  out.inv = { meals: num(s.inv && s.inv.meals, 0, 0, 1e7), merch: num(s.inv && s.inv.merch, 0, 0, 1e7) };
+  out.ledger = Array.isArray(s.ledger) ? s.ledger.filter(l => l && Number.isFinite(l.amt)).slice(0, 300) : [];
+  out.history = Array.isArray(s.history) ? s.history.filter(h => h && Number.isFinite(h.profit)).slice(0, 400) : [];
+  const m = s.math || {};
+  out.math = { log: Array.isArray(m.log) ? m.log.filter(l => l && SKILLS[l.skill]).slice(-600) : [], mastery: {}, startTier: num(m.startTier, 1, 1, 3), assignedDone: (m.assignedDone && typeof m.assignedDone === 'object') ? m.assignedDone : {} };
+  for (const [k, v] of Object.entries(m.mastery || {})) if (SKILLS[k] && v) out.math.mastery[k] = { tier: num(v.tier, 1, 1, 3), attempts: num(v.attempts, 0, 0, 1e6), first: num(v.first, 0, 0, 1e6), streak: num(v.streak, 0, 0, 100), miss: num(v.miss, 0, 0, 100) };
+  const t = s.time || {}; out.time = { build: num(t.build, 0, 0, 1e9), manage: num(t.manage, 0, 0, 1e9), math: num(t.math, 0, 0, 1e9), research: num(t.research, 0, 0, 1e9) };
+  out.achievements = (s.achievements && typeof s.achievements === 'object') ? s.achievements : {};
+  const rs = s.research || {}; out.research = { missions: (rs.missions && typeof rs.missions === 'object') ? rs.missions : {}, predictions: Array.isArray(rs.predictions) ? rs.predictions.slice(-100) : [] };
+  const T = s.today;
+  out.today = (T && T.day === out.day && Array.isArray(T.plan) && T.event && Number.isFinite(T.guests)) ? {
+    day: T.day, event: { id: String(T.event.id), rideId: Number.isInteger(T.event.rideId) ? T.event.rideId : undefined }, guests: num(T.guests, 0, 0, C.MAX_GUESTS),
+    plan: T.plan.filter(k => ['staff', 'supplies', 'wages', 'capacity', 'breakeven'].includes(k)), di: num(T.di, 0, 0, 10), staff: num(T.staff, 0, 0, 100000),
+    staffSetByMath: !!T.staffSetByMath, suppliesSpent: num(T.suppliesSpent, 0, 0, 1e9), bonus: num(T.bonus, 0, 0, 20), prediction: T.prediction || null, notes: Array.isArray(T.notes) ? T.notes.slice(0, 10).map(String) : [] } : null;
+  out.seenSkills = (s.seenSkills && typeof s.seenSkills === 'object') ? s.seenSkills : {};
+  out.suppliesToday = num(s.suppliesToday, 0, 0, 1e9);
+  out.lastReport = s.lastReport && typeof s.lastReport === 'object' ? s.lastReport : null;
+  return out;
+}
+
+return { ri, pick, shuffle, fmt, money, clamp, same, esc, C, ZONES, CATALOG, THEMES, COLORS, EVENTS, idx, isRide, objStats, levelMult, upgradeCost,
+  zoneOf, landOpen, zonePlots, occupancy, canPlace, reach, unlockState, crewsNeeded, decorCount, ridePrice, parkScore, fairAdmission, guestEstimate,
+  demandModel, pickEvent, eventInfo, simulateDay, STANDARDS, SKILLS, MIS, parseNumber, evalExpr, showExpr, GEN, PARK, mastery, tierFor, isMastered,
+  pickSkill, makeProblem, record, summary, freshPark, validatePark };
+})();
+if (typeof module !== 'undefined') module.exports = PT;
+
+</script>
+<script>
+'use strict';
+/* =====================================================================
+   Park Tycoon: Math Edition — USER INTERFACE
+   ===================================================================== */
+const { fmt, money, esc, C, CATALOG, THEMES, SKILLS, STANDARDS, MIS } = PT;
+const STORE = { idx: 'ptm2_index', slot: 'ptm2_slot_', teacher: 'ptm2_teacher' };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { } };
+function readIndex() { try { const a = JSON.parse(lsGet(STORE.idx) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+const writeIndex = a => lsSet(STORE.idx, JSON.stringify(a));
+const defaultTeacher = () => ({ pin: null, freq: 'balanced', startTier: 1, budget: 5000000, allowChallenge: true, disabled: [], assigned: [], imported: [] });
+function loadTeacher() {
+  try { const t = JSON.parse(lsGet(STORE.teacher) || 'null'); if (!t) return defaultTeacher(); const d = defaultTeacher();
+    return { ...d, ...t, disabled: Array.isArray(t.disabled) ? t.disabled : [], assigned: Array.isArray(t.assigned) ? t.assigned : [], imported: Array.isArray(t.imported) ? t.imported : [] };
+  } catch (e) { return defaultTeacher(); }
+}
+let teacher = loadTeacher();
+const saveTeacher = () => lsSet(STORE.teacher, JSON.stringify(teacher));
+let st = null;
+const ui = { tab: 'build', shopTab: 'ride', tool: null, sel: null, prob: null, modal: null, teacher: false, tAuth: false, tTab: 'progress', tSel: null,
+  focus: PT.idx(9, 12), lastInput: Date.now(), painting: false, centerFocus: 'mixed', showReport: false, mission: null, newPark: { theme: 'jungle', mode: 'standard' } };
+const $ = id => document.getElementById(id);
+const FREQ = { light: { label: 'Light', target: '80% play, 20% math', decisions: 1 }, balanced: { label: 'Balanced', target: '65% play, 35% math', decisions: 3 }, heavy: { label: 'Heavy', target: '50% play, 50% math', decisions: 4 } };
+
+/* ---------- save / load ---------- */
+function savePark() {
+  if (!st) return; checkAchievements(); st.updated = Date.now();
+  const ok = lsSet(STORE.slot + st.id, JSON.stringify(st));
+  const ix = readIndex().filter(e => e.id !== st.id);
+  ix.unshift({ id: st.id, playerCode: st.playerCode, parkName: st.parkName, day: st.day, updated: st.updated }); writeIndex(ix);
+  if (!ok) toast('Storage on this computer is full. Download a save file so you don’t lose progress.');
+}
+function loadPark(id) {
+  try { st = PT.validatePark(JSON.parse(lsGet(STORE.slot + id))); }
+  catch (e) { toast('That park’s save is damaged and couldn’t be opened.'); return; }
+  Object.assign(ui, { tab: 'build', tool: null, sel: null, prob: null, modal: null, showReport: false });
+  render();
+}
+function log(text, amt) { st.ledger.unshift({ day: st.day, text, amt }); if (st.ledger.length > 300) st.ledger.length = 300; }
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
+const emojiOf = o => CATALOG[o.type].emoji || THEMES[st.theme].decor[Number(o.type.slice(5)) || 0];
+const face = h => h >= 80 ? '😄' : h >= 60 ? '🙂' : h >= 40 ? '😐' : '😟';
+const typeAvailable = t => !teacher.disabled.includes(t);
+
+/* ---------- downloads (runtime capability, with copy fallback) ---------- */
+let downloadsApi = null;
+(async () => { try { if (window.claude && window.claude.use) downloadsApi = await window.claude.use('downloads'); } catch (e) { downloadsApi = null; } })();
+async function offerFile(filename, text) {
+  if (downloadsApi) {
+    try { await downloadsApi.save({ filename, data: text }); toast('Saved.'); return; }
+    catch (e) { if (e && e.code === 'declined') return; }
+  }
+  // Hosted outside claude.ai: use a normal browser download.
+  if (!window.claude) {
+    try {
+      const type = filename.endsWith('.csv') ? 'text/csv' : filename.endsWith('.html') ? 'text/html' : 'application/json';
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000); toast('Downloaded.'); return;
+    } catch (e) { /* fall through to the copy box */ }
+  }
+  ui.modal = { type: 'copy', title: 'Copy this save code', text, filename }; renderModal();
+}
+function exportSave() {
+  const data = JSON.stringify({ app: 'park-tycoon-math-file', version: 2, savedAt: new Date().toISOString(), state: st });
+  const name = `park-${(st.playerCode || 'player').replace(/[^a-z0-9-]/gi, '')}-day${st.day}.json`;
+  offerFile(name, data);
+}
+function importText(text) {
+  let raw; try { raw = JSON.parse(text); } catch (e) { toast('That isn’t a park save file.'); return; }
+  try {
+    const park = PT.validatePark(raw);
+    if (readIndex().some(e => e.id === park.id) && !confirm('A park with this save already exists on this computer. Replace it with the file’s version?')) return;
+    st = park; savePark(); Object.assign(ui, { tab: 'build', tool: null, sel: null, prob: null, modal: null }); render(); toast(`Loaded ${park.parkName}.`);
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- render root ---------- */
+function render() {
+  document.documentElement.style.setProperty('--land', st ? THEMES[st.theme].land : '#3E8E5A');
+  const top = $('top'), tabs = $('tabs'), view = $('view');
+  if (ui.teacher) { top.innerHTML = headerTeacher(); tabs.innerHTML = ''; view.innerHTML = viewTeacher(); return; }
+  if (!st) { top.innerHTML = `<div class="brand"><h1>Park Tycoon</h1><p>Build it. Run it. Prove it with math.</p></div><button class="btn small" data-action="teacher">Teacher</button>`; tabs.innerHTML = ''; view.innerHTML = viewHome(); return; }
+  top.innerHTML = header(); tabs.innerHTML = tabBar();
+  view.innerHTML = ui.tab === 'build' ? viewBuild() : ui.tab === 'operate' ? viewOperate() : ui.tab === 'money' ? viewMoney()
+    : ui.tab === 'center' ? viewCenter() : ui.tab === 'research' ? viewResearch() : viewAwards();
+  if (ui.refocus) { const c = document.querySelector(`[data-cell="${ui.focus}"]`); if (c) c.focus(); ui.refocus = false; }
+}
+function header() {
+  const th = THEMES[st.theme];
+  return `<div class="brand"><h1>${esc(st.parkName)}</h1><p>${th.icon} ${th.name}${st.mode === 'challenge' ? ', challenge mode' : ''}${st.playerCode ? `. Player ${esc(st.playerCode)}` : ''}</p></div>
+  <div class="topright"><div class="ticket" aria-label="Park stats">
+    <div class="cell"><b class="${st.cash < 0 ? 'neg' : ''}">${money(st.cash)}</b><span>Cash</span></div>
+    <div class="cell"><b>${st.day}</b><span>Day</span></div>
+    <div class="cell"><b>${face(st.happiness)} ${st.happiness}</b><span>Happiness</span></div>
+    <div class="cell"><b>⭐ ${st.stars}</b><span>Math stars</span></div></div>
+    <div class="btns tight"><button class="btn small" data-action="export">Download save</button><button class="btn small" data-action="home">Switch park</button><button class="btn small" data-action="teacher">Teacher</button></div></div>`;
+}
+function tabBar() {
+  const t = [['build', '🏗️ Build'], ['operate', '🎟️ Run the park'], ['money', '📊 Finances'], ['center', '🧮 Challenge Center'], ['research', '🔎 Research'], ['awards', '🏆 Achievements']];
+  return t.map(([k, l]) => `<button class="tab" role="tab" aria-selected="${ui.tab === k}" data-action="tab:${k}">${l}</button>`).join('');
+}
+
+/* ---------- home ---------- */
+function viewHome() {
+  const parks = readIndex();
+  const list = parks.length ? parks.map(p => `<div class="row-card"><div><b>${esc(p.parkName)}</b><span class="muted"> ${p.playerCode ? 'Player ' + esc(p.playerCode) + ', ' : ''}day ${p.day}</span></div>
+      <div class="btns tight"><button class="btn small primary" data-action="load:${p.id}">Continue</button><button class="btn small danger" data-action="delpark:${p.id}">Delete</button></div></div>`).join('')
+    : '<p class="muted">No parks saved on this computer yet.</p>';
+  const np = ui.newPark;
+  return `<div class="home">
+    <section class="panel"><h2>Start a new park</h2>
+      <p>You’re the owner, the builder and the manager. Build freely, then open the gates and make the decisions that keep guests happy and money coming in. Math shows up when there’s a real decision to make.</p>
+      <label>Player code<input id="npCode" maxlength="12" placeholder="Like 5B-14" value="${esc(np.code || '')}"><small class="muted">Use the number or initials your teacher gives you. Please don’t type your full name.</small></label>
+      <label>Park name<input id="npName" maxlength="30" placeholder="Name your park" value="${esc(np.name || '')}"></label>
+      <fieldset class="themes"><legend>Theme</legend>${Object.entries(THEMES).map(([k, t]) => `<button class="th ${np.theme === k ? 'on' : ''}" style="background:${t.land}" data-action="nptheme:${k}"><span>${t.icon}</span>${t.name}</button>`).join('')}</fieldset>
+      ${teacher.allowChallenge ? `<fieldset class="seg"><legend>Mode</legend>
+        <button class="segb ${np.mode === 'standard' ? 'on' : ''}" data-action="npmode:standard"><b>Standard</b><small>Start with ${money(teacher.budget)}</small></button>
+        <button class="segb ${np.mode === 'challenge' ? 'on' : ''}" data-action="npmode:challenge"><b>Challenge</b><small>Higher upkeep, more breakdowns and storms, harder math from the start</small></button></fieldset>` : ''}
+      <button class="btn go" data-action="newpark">Start building</button></section>
+    <div><section class="panel"><h2>Your parks on this computer</h2>${list}</section>
+    <section class="panel"><h3>Bring a park from another computer</h3><p class="muted">Use the save file you downloaded, or paste a save code.</p>
+      <label>Save file<input type="file" id="importFile" accept=".json,application/json"></label>
+      <label>Or paste a save code<textarea id="importCode" rows="3"></textarea></label><button class="btn" data-action="importcode">Load from code</button></section></div></div>`;
+}
+
+/* ---------- build ---------- */
+function footprint(type, rot) { const d = CATALOG[type]; return rot ? { w: d.h, h: d.w } : { w: d.w, h: d.h }; }
+function viewBuild() {
+  const R = PT.reach(st), occ = PT.occupancy(st), paths = new Set(st.paths);
+  const cells = [];
+  for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) {
+    const i = PT.idx(x, y), open = PT.landOpen(st, x, y), isEnt = x === C.ENTRANCE.x && y === C.ENTRANCE.y;
+    const o = occ[i] !== null ? st.objects.find(b => b.id === occ[i]) : null;
+    const label = isEnt ? 'Park entrance' : !open ? `Locked land, ${PT.ZONES[PT.zoneOf(x, y)].name}` : o ? `${o.name}` : paths.has(i) ? 'Path' : 'Empty plot';
+    cells.push(`<button class="cell${!open ? ' locked' : ''}${paths.has(i) ? ' path' : ''}${isEnt ? ' entrance' : ''}" style="grid-column:${x + 1};grid-row:${y + 1}" data-cell="${i}" tabindex="${ui.focus === i ? 0 : -1}" aria-label="${label}, column ${x + 1}, row ${y + 1}">${isEnt ? '🎪' : ''}</button>`);
+  }
+  const objs = st.objects.map(o => {
+    const d = CATALOG[o.type], warn = d.cat !== 'decor' && !R.has(o.id), big = o.w * o.h > 1;
+    return `<div class="obj ${d.cat}${ui.sel === o.id ? ' sel' : ''}${warn ? ' warn' : ''}${big ? ' big' : ''}" style="grid-column:${o.x + 1}/span ${o.w};grid-row:${o.y + 1}/span ${o.h};${o.color ? '--c:' + o.color : ''}" aria-hidden="true">
+      <span class="oe">${emojiOf(o)}</span>${big ? `<span class="on">${esc(o.name)}</span>` : ''}${o.level > 1 ? `<span class="lv">${'★'.repeat(o.level - 1)}</span>` : ''}${warn ? '<span class="wn">⚠</span>' : ''}</div>`;
+  }).join('');
+  const unreached = st.objects.filter(o => CATALOG[o.type].cat !== 'decor' && !R.has(o.id)).length;
+  const t = ui.tool;
+  let bar = '<p class="mapnote">Pick something from the toolbox, then click the map. Click anything you built to change it.</p>';
+  if (t) {
+    const what = t.kind === 'place' ? `Placing ${CATALOG[t.type].emoji || ''} ${CATALOG[t.type].name} (${money(CATALOG[t.type].cost)}).` : t.kind === 'move' ? 'Moving. Click the new spot.' : t.kind === 'path' ? `Path tool: click or drag to lay path ($${C.PATH_COST} a square).` : 'Removing paths: click or drag (you get $250 back a square).';
+    bar = `<div class="placing"><span>${what}${(t.kind === 'place' || t.kind === 'move') && footprintOfTool().w !== footprintOfTool().h ? ' Press R to rotate.' : ''}</span><span class="btns tight">${(t.kind === 'place' || t.kind === 'move') && footprintOfTool().w !== footprintOfTool().h ? '<button class="btn small" data-action="rotatetool">Rotate</button>' : ''}<button class="btn small" data-action="cleartool">Done</button></span></div>`;
+  }
+  return `<div class="build"><div>${bar}
+      <div class="mapwrap"><div class="map" id="map" role="grid" aria-label="Park map. Use arrow keys to move, Enter to choose.">${cells.join('')}${objs}</div></div>
+      ${unreached ? `<p class="warnline">⚠ ${unreached} attraction${unreached > 1 ? 's aren’t' : ' isn’t'} connected to a path from the entrance. Guests can’t reach ${unreached > 1 ? 'them' : 'it'}.</p>` : ''}
+    </div><aside>${selectedPanel()}${toolbox()}</aside></div>`;
+}
+function footprintOfTool() { const t = ui.tool; if (!t) return { w: 1, h: 1 }; if (t.kind === 'place') return footprint(t.type, t.rot); if (t.kind === 'move') { const o = st.objects.find(b => b.id === t.id); return footprint(o.type, t.rot); } return { w: 1, h: 1 }; }
+function toolbox() {
+  const tabs = [['ride', 'Rides'], ['food', 'Food and shops'], ['decor', 'Landscape'], ['land', 'Paths and land']];
+  let body = '';
+  const item = k => { const d = CATALOG[k], u = PT.unlockState(st, k), on = ui.tool && ui.tool.kind === 'place' && ui.tool.type === k;
+    const em = d.emoji || THEMES[st.theme].decor[Number(k.slice(5))];
+    return `<button class="item${on ? ' on' : ''}${u.open ? '' : ' lockeditem'}" data-action="${u.open ? 'place:' + k : 'lockedinfo:' + k}">
+      <span class="em">${u.open ? em : '🔒'}</span><span><b>${d.name}</b><small>${u.open ? `${money(d.cost)}${d.w * d.h > 1 ? `, ${d.w} × ${d.h} plots` : ''}` : u.need}</small></span></button>`; };
+  if (ui.shopTab === 'ride') body = Object.keys(CATALOG).filter(k => CATALOG[k].cat === 'ride' && typeAvailable(k)).map(item).join('');
+  else if (ui.shopTab === 'food') body = Object.keys(CATALOG).filter(k => ['food', 'shop', 'service'].includes(CATALOG[k].cat) && typeAvailable(k)).map(item).join('');
+  else if (ui.shopTab === 'decor') body = `<div class="decor">${Object.keys(CATALOG).filter(k => CATALOG[k].cat === 'decor').map(k => { const d = CATALOG[k], em = d.emoji || THEMES[st.theme].decor[Number(k.slice(5))], on = ui.tool && ui.tool.type === k;
+    return `<button class="item${on ? ' on' : ''}" data-action="place:${k}" title="${d.name}"><span class="em">${em}</span><small>$${fmt(d.cost)}</small></button>`; }).join('')}</div><p class="muted small">Decorations make guests happier. They don’t need a path.</p>`;
+  else {
+    const zones = ['north', 'east'].map(k => { const z = PT.ZONES[k], p = PT.zonePlots(k);
+      return st.land[k] ? `<p>✅ ${z.name} is yours.</p>` : `<button class="item" data-action="land:${k}"><span class="em">🗺️</span><span><b>Buy the ${z.name.toLowerCase()}</b><small>${p.rows} rows of ${p.cols} plots</small></span></button>`; }).join('');
+    body = `<div class="btns"><button class="btn ${ui.tool && ui.tool.kind === 'path' ? 'primary' : ''}" data-action="pathtool">🟫 Lay path</button><button class="btn ${ui.tool && ui.tool.kind === 'unpath' ? 'primary' : ''}" data-action="unpathtool">Remove path</button></div>
+      <p class="muted small">Guests walk from the entrance 🎪 along paths. Every attraction must touch a path that connects back to the entrance.</p><h4>Expand your land</h4>${zones}`;
+  }
+  return `<section class="panel"><h3>Toolbox</h3><div class="subtabs">${tabs.map(([k, l]) => `<button class="subtab${ui.shopTab === k ? ' on' : ''}" data-action="shoptab:${k}">${l}</button>`).join('')}</div><div class="shop">${body}</div></section>`;
+}
+function selectedPanel() {
+  const o = st.objects.find(b => b.id === ui.sel); if (!o) return '';
+  const d = CATALOG[o.type], s = PT.objStats(o), up = PT.upgradeCost(o), R = PT.reach(st);
+  const last = st.lastReport && st.lastReport.rows ? st.lastReport.rows.find(r => r.id === o.id) : null;
+  let facts = '';
+  if (d.cat === 'ride') facts = `<dl class="facts"><dt>Riders per ride</dt><dd>${s.cap}</dd><dt>Minutes per ride</dt><dd>${s.cycle}</dd><dt>Daily upkeep</dt><dd>${money(s.upkeep)}</dd>
+    ${last ? `<dt>Last day</dt><dd>${fmt(last.riders)} riders${last.want > last.riders ? `, ${fmt(last.want - last.riders)} gave up` : ''}</dd><dt>Rating</dt><dd>${stars(rating(o, last))}</dd>` : ''}</dl>`;
+  else if (d.cat !== 'decor') facts = `<dl class="facts"><dt>Serves per day</dt><dd>${fmt(s.serve)}</dd><dt>Daily upkeep</dt><dd>${money(s.upkeep)}</dd></dl>`;
+  const canRot = o.w !== o.h;
+  return `<section class="panel selpanel"><h3>${emojiOf(o)} ${esc(o.name)}</h3>
+    ${d.cat !== 'decor' && !R.has(o.id) ? '<p class="warnline">⚠ Not connected to a path.</p>' : ''}
+    ${d.cat !== 'decor' ? `<label>Name<input data-rename="${o.id}" maxlength="24" value="${esc(o.name)}"></label>` : ''}
+    ${facts}
+    ${d.cat !== 'decor' ? `<p class="lbl">Color</p><div class="swatches">${PT.COLORS.map(c => `<button class="sw${o.color === c ? ' on' : ''}" style="background:${c}" data-action="color:${c}" aria-label="Color ${c}"></button>`).join('')}<button class="sw none${!o.color ? ' on' : ''}" data-action="color:none" aria-label="No color">∅</button></div>` : ''}
+    <div class="btns">${d.cat !== 'decor' && up !== null ? `<button class="btn small go" data-action="upgrade">Upgrade to level ${o.level + 1} (${money(up)})</button>` : ''}
+      ${canRot ? '<button class="btn small" data-action="rotate">Rotate</button>' : ''}<button class="btn small" data-action="move">Move</button>
+      <button class="btn small danger" data-action="remove">Remove (+${money(Math.floor(o.invested / 2))})</button><button class="btn small" data-action="deselect">Close</button></div>
+    ${up !== null && d.cat === 'ride' ? `<p class="muted small">Each level adds 25% more riders per ride and makes it more popular.</p>` : ''}</section>`;
+}
+function rating(o, last) { const s = PT.objStats(o); let r = 1 + s.appeal / 120; if (last && last.want) r -= 2 * (last.want - last.riders) / last.want; return PT.clamp(Math.round(r), 1, 5); }
+const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+function cellAt(i) { return { x: i % C.COLS, y: Math.floor(i / C.COLS) }; }
+function cellAction(i) {
+  const { x, y } = cellAt(i), t = ui.tool, occ = PT.occupancy(st);
+  if (!t) { const id = occ[i]; ui.sel = id !== null ? id : null; render(); return; }
+  if (t.kind === 'path') { addPath(i, true); return; }
+  if (t.kind === 'unpath') { removePath(i, true); return; }
+  if (t.kind === 'place') {
+    const d = CATALOG[t.type], fp = footprint(t.type, t.rot);
+    if (st.cash < d.cost) { toast(`You need ${money(d.cost)} and have ${money(st.cash)}. Run the park to earn more.`); return; }
+    const ok = PT.canPlace(st, fp.w, fp.h, x, y, null); if (!ok.ok) { toast(ok.reason); return; }
+    const o = { id: st.nextId++, type: t.type, x, y, w: fp.w, h: fp.h, rot: t.rot, level: 1, color: null, name: d.name, invested: d.cost };
+    st.objects.push(o); st.cash -= d.cost; log(`Built ${d.name}`, -d.cost);
+    const firstOfType = !st.seenSkills['built_' + t.type]; st.seenSkills['built_' + t.type] = 1;
+    if (d.cat !== 'decor') { ui.tool = null; ui.sel = o.id; }
+    savePark(); render();
+    if (d.cat === 'ride' && d.cost >= 500000 && firstOfType && teacher.freq !== 'light') { ui.modal = { type: 'offer', ride: o.name }; renderModal(); }
+    return;
+  }
+  if (t.kind === 'move') {
+    const o = st.objects.find(b => b.id === t.id), fp = footprint(o.type, t.rot);
+    const ok = PT.canPlace(st, fp.w, fp.h, x, y, o.id); if (!ok.ok) { toast(ok.reason); return; }
+    Object.assign(o, { x, y, w: fp.w, h: fp.h, rot: t.rot }); ui.tool = null; ui.sel = o.id; savePark(); render(); toast('Moved.');
+  }
+}
+function addPath(i, notify) {
+  const { x, y } = cellAt(i); const occ = PT.occupancy(st);
+  if (!PT.landOpen(st, x, y) || occ[i] !== null || st.paths.includes(i) || (x === C.ENTRANCE.x && y === C.ENTRANCE.y)) { if (notify && !st.paths.includes(i)) toast('You can only lay path on empty land you own.'); return; }
+  if (st.cash < C.PATH_COST) { toast('Not enough cash for more path.'); ui.painting = false; return; }
+  st.paths.push(i); st.cash -= C.PATH_COST; pathSpend += C.PATH_COST; render(); ui.refocus = true;
+}
+function removePath(i) { const k = st.paths.indexOf(i); if (k < 0) return; st.paths.splice(k, 1); st.cash += 250; pathSpend -= 250; render(); }
+let pathSpend = 0;
+function flushPaths() { if (pathSpend) { log(pathSpend > 0 ? 'Laid paths' : 'Removed paths', -pathSpend); pathSpend = 0; savePark(); render(); } }
+function previewAt(i) {
+  document.querySelectorAll('.cell.pv-ok,.cell.pv-bad').forEach(c => c.classList.remove('pv-ok', 'pv-bad'));
+  const t = ui.tool; if (!t || (t.kind !== 'place' && t.kind !== 'move')) return;
+  const { x, y } = cellAt(i), fp = footprintOfTool();
+  const ok = PT.canPlace(st, fp.w, fp.h, x, y, t.kind === 'move' ? t.id : null).ok && (t.kind === 'move' || st.cash >= CATALOG[t.type].cost);
+  for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) { if (x + dx >= C.COLS || y + dy >= C.ROWS) continue; const c = document.querySelector(`[data-cell="${PT.idx(x + dx, y + dy)}"]`); if (c) c.classList.add(ok ? 'pv-ok' : 'pv-bad'); }
+}
+
+/* ---------- problem panel (shared) ---------- */
+function startProblem(p, ctx, extra) { ui.prob = { p, ctx, attempts: 0, hint: 0, done: false, ok: false, revealed: false, fb: '', vals: {}, expl: '', mis: [], ...extra }; }
+function probHTML() {
+  const q = ui.prob; if (!q) return ''; const p = q.p;
+  const fields = p.fields.map(f => `<label>${f.label}<input id="pf_${f.key}" data-pf="${f.key}" ${f.type === 'number' ? 'inputmode="decimal"' : ''} autocomplete="off" value="${esc(q.vals[f.key] || '')}" ${q.done ? 'disabled' : ''}>${f.type === 'expr' ? '<small class="muted">Use + − × ÷ and ( ). You can type x for ×, / for ÷.</small>' : ''}</label>`).join('');
+  const hints = q.hint ? `<div class="hints">${p.hints.slice(0, q.hint).map((h, i) => `<p><b>Hint ${i + 1}.</b> ${h}</p>`).join('')}</div>` : '';
+  let btns;
+  if (!q.done) btns = `<button class="btn go" data-action="pcheck">Check</button>${q.hint < 3 ? `<button class="btn" data-action="phint">${q.hint ? 'Another hint' : 'Get a hint'}</button>` : ''}${q.attempts >= 3 ? '<button class="btn" data-action="preveal">Show the worked solution</button>' : ''}`;
+  else btns = q.doneButtons || '';
+  return `<div class="prob"><p class="pstd">${SKILLS[p.skill].label}. Standard ${p.std}, level ${p.tier}</p>
+    <div class="ptext">${p.text}</div><div class="pfields">${fields}</div>
+    ${p.explain ? `<label>Explain your thinking <span class="muted">(optional, your teacher can read this)</span><textarea data-pexpl rows="3" ${q.done ? 'disabled' : ''}>${esc(q.expl)}</textarea></label>` : ''}
+    ${hints}${q.fb ? `<div class="fb ${q.done ? (q.ok ? 'ok' : 'no') : 'no'}">${q.fb}</div>` : ''}<div class="btns">${btns}</div></div>`;
+}
+function syncProb() { const q = ui.prob; if (!q) return; document.querySelectorAll('[data-pf]').forEach(el => q.vals[el.dataset.pf] = el.value); const ex = document.querySelector('[data-pexpl]'); if (ex) q.expl = ex.value; }
+function probCheck() {
+  const q = ui.prob; if (!q || q.done) return; syncProb();
+  const r = q.p.check(q.vals);
+  if (r.invalid) { q.fb = `<p>${r.msg}</p>`; rerenderProb(); return; }
+  if (r.ok) { q.done = true; q.ok = true; q.firstTry = q.attempts === 0 && q.hint === 0; q.fb = `<p class="good">${q.firstTry ? '⭐ Correct on the first try!' : 'Correct!'}</p>${r.msg ? `<p>${r.msg}</p>` : ''}<p class="sol">${q.p.solution}</p>`; finishProblem(); return; }
+  q.attempts++; if (r.mis && !q.mis.includes(r.mis)) q.mis.push(r.mis);
+  q.hint = Math.max(q.hint, Math.min(q.attempts, 3));
+  q.fb = `<p class="bad">${r.msg ? r.msg : 'Not quite yet.'}</p><p>${q.attempts >= 3 ? 'You can keep trying, or look at the worked solution.' : 'Read the new hint and try again.'}</p>`;
+  rerenderProb();
+}
+function probReveal() { const q = ui.prob; syncProb(); q.done = true; q.ok = false; q.revealed = true; q.fb = `<p>Here’s one way to solve it:</p><p class="sol">${q.p.solution}</p><p class="muted">Answer: ${q.p.answerText}</p>`; finishProblem(); }
+function finishProblem() {
+  const q = ui.prob, p = q.p;
+  PT.record(st, p, { ok: q.ok, firstTry: q.firstTry, attempts: q.attempts + (q.ok ? 1 : 0), hints: q.hint, revealed: q.revealed, mis: q.mis, explanation: q.expl }, q.ctx);
+  if (q.firstTry) st.stars++;
+  const handlers = { center: doneCenter, brief: doneBrief, land: doneLand, contract: doneContract, audit: doneAudit };
+  handlers[q.ctx]();
+  savePark(); render(); renderModal();
+}
+function rerenderProb() { const host = document.querySelector('.prob'); if (host) { host.outerHTML = probHTML(); const f = document.querySelector('.prob input:not([disabled])'); if (f) f.focus(); } }
+
+/* ---------- operations ---------- */
+function viewOperate() {
+  if (ui.showReport && st.lastReport) return viewReport();
+  if (st.today) return viewBriefing();
+  const R = PT.reach(st), rides = st.objects.filter(o => PT.isRide(o) && R.has(o.id));
+  if (!rides.length) return `<section class="panel narrow"><h2>Your park isn’t ready to open</h2><p>Guests need at least one ride they can reach by path from the entrance.</p><button class="btn go" data-action="tab:build">Go build</button></section>`;
+  const est = PT.guestEstimate(st, null), score = PT.parkScore(st, R), fair = PT.fairAdmission(st, score);
+  const dm = PT.demandModel(st, est, null);
+  const rideTypes = [...new Set(st.objects.filter(PT.isRide).map(o => o.type))];
+  return `<div class="ops"><div>
+    <section class="panel"><h2>Day ${st.day}: set your prices</h2>
+      <div class="grid2"><label>Admission ticket ($)<input type="number" min="0" max="150" data-price="admission" value="${st.prices.admission}"></label>
+      <div><p class="lbl">Ticket plan</p><div class="seg2"><button class="segb ${st.prices.model === 'pop' ? 'on' : ''}" data-action="model:pop"><b>All rides included</b><small>One price at the gate</small></button>
+        <button class="segb ${st.prices.model === 'ppr' ? 'on' : ''}" data-action="model:ppr"><b>Pay per ride</b><small>Cheaper gate, ride tickets extra</small></button></div></div></div>
+      ${st.prices.model === 'ppr' ? `<div class="grid3">${rideTypes.map(k => `<label>${CATALOG[k].emoji} ${CATALOG[k].name} ($)<input type="number" min="0" max="40" data-ridep="${k}" value="${PT.ridePrice(st, { type: k })}"></label>`).join('')}</div>` : ''}
+      <div class="grid2"><label>Meal price ($)<input type="number" min="1" max="40" data-price="food" value="${st.prices.food}"></label><label>Gift and photo price ($)<input type="number" min="1" max="80" data-price="merch" value="${st.prices.merch}"></label></div>
+      <div class="forecast"><div><span class="lbl">Expected crowd</span><b class="big num">about ${fmt(Math.round(est / 50) * 50)}</b></div><div><span class="lbl">Guests think fair admission is about</span><b class="big num">$${fair}</b></div></div>
+      <p class="muted small">Higher prices bring fewer guests. Which price earns the most? Try a few, predict, then test it by running a day.</p></section>
+    <section class="panel"><h3>Supplies</h3>
+      <dl class="facts"><dt>Meals in stock</dt><dd>${fmt(st.inv.meals)}</dd><dt>Meals guests may want</dt><dd>about ${fmt(Math.round(dm.mealWant / 10) * 10)}</dd><dt>Meals your stands can serve</dt><dd>${fmt(dm.foodCap)}</dd><dt>Gifts and photos in stock</dt><dd>${fmt(st.inv.merch)}</dd><dt>Gifts guests may want</dt><dd>about ${fmt(Math.round(dm.merchWant / 10) * 10)}</dd><dt>Gifts your shops can sell</dt><dd>${fmt(dm.shopCap)}</dd></dl>
+      <div class="grid2"><label>Food cases to buy (${C.MEAL_CASE} meals, $${C.MEAL_CASE_COST} each)<input type="number" min="0" id="buyMeals" value="0"></label><label>Gift cases to buy (${C.MERCH_CASE} items, $${C.MERCH_CASE_COST} each)<input type="number" min="0" id="buyMerch" value="0"></label></div>
+      <div class="btns"><button class="btn" data-action="buysupplies">Buy these cases</button>${teacher.freq === 'light' ? '<button class="btn" data-action="autosupplies">Let my manager order food</button>' : ''}</div>
+      ${teacher.freq !== 'light' ? '<p class="muted small">Your managers will also help you plan a food order before the gates open.</p>' : ''}</section></div>
+    <div><section class="panel"><h3>Make a prediction <span class="muted">(optional)</span></h3><p class="muted small">Scientists predict, test, then reflect. Your prediction is saved in the Research Center.</p>
+      <label>I predict this many guests<input type="number" min="0" id="predG" value="${esc(ui.predG || '')}"></label><label>I predict today’s profit will be ($)<input type="number" id="predP" value="${esc(ui.predP || '')}"></label>
+      <label>Why?<textarea id="predWhy" rows="2">${esc(ui.predWhy || '')}</textarea></label></section>
+    <section class="panel"><h3>Ready?</h3><p>Prices lock when the gates open. Your managers will bring you ${FREQ[teacher.freq].decisions === 1 ? 'one decision' : FREQ[teacher.freq].decisions + ' decisions'} before the day runs.</p>
+      <button class="btn go big" data-action="opengates">Open the gates</button></section></div></div>`;
+}
+function openGates() {
+  const pg = document.getElementById('predG'), pp = document.getElementById('predP'), pw = document.getElementById('predWhy');
+  const prediction = (pg && pg.value) || (pp && pp.value) ? { guests: PT.parseNumber(pg.value), profit: PT.parseNumber(pp.value), why: pw ? pw.value.slice(0, 400) : '' } : null;
+  const event = PT.pickEvent(st, st.day), ev = PT.eventInfo(event);
+  const guests = PT.guestEstimate(st, ev);
+  const rotPool = ['wages', 'capacity', 'breakeven'];
+  const plan = teacher.freq === 'light' ? [PT.pick(rotPool)] : teacher.freq === 'balanced' ? ['staff', 'supplies', PT.pick(rotPool)] : ['staff', 'supplies', ...PT.shuffle(rotPool.slice()).slice(0, 2)];
+  st.today = { day: st.day, event, guests, plan, di: 0, staff: PT.crewsNeeded(st) + Math.ceil(guests / C.GS_RATIO), staffSetByMath: false, suppliesSpent: st.suppliesToday || 0, bonus: 0, prediction, notes: [] };
+  st.suppliesToday = 0; ui.predG = ui.predP = ui.predWhy = '';
+  ui.prob = null; nextDecision(); savePark(); render();
+}
+function nextDecision() {
+  const T = st.today; ui.prob = null;
+  while (T.di < T.plan.length) {
+    const kind = T.plan[T.di]; const p = buildDecision(kind);
+    if (p) { startProblem(p, 'brief', { kind }); return; }
+    T.di++;
+  }
+}
+function buildDecision(kind) {
+  const T = st.today, crews = PT.crewsNeeded(st);
+  const R = PT.reach(st), rides = st.objects.filter(o => PT.isRide(o) && R.has(o.id));
+  if (kind === 'staff') return PT.PARK.staff(T.guests, crews, PT.tierFor(st, 'div_roundup'));
+  if (kind === 'supplies') {
+    const dm = PT.demandModel(st, T.guests, PT.eventInfo(T.event));
+    const need = dm.mealsExpected - st.inv.meals;
+    if (need <= 0) { T.notes.push('Food supplies: you already have enough meals in stock.'); return null; }
+    return PT.PARK.supplies(dm.mealsExpected, st.inv.meals, PT.tierFor(st, 'div_roundup'));
+  }
+  if (kind === 'wages') return PT.PARK.wages(T.staff, PT.tierFor(st, 'mul_multistep'));
+  if (kind === 'capacity') { const o = PT.pick(rides), s = PT.objStats(o); return PT.PARK.capacity(o.name, s.cap, s.cycle, PT.tierFor(st, 'mul_capacity')); }
+  if (kind === 'breakeven') { const o = PT.pick(rides), s = PT.objStats(o); let price = st.prices.model === 'ppr' ? PT.ridePrice(st, o) : CATALOG[o.type].price; if (price < 2) price = CATALOG[o.type].price;
+    return PT.PARK.breakeven(o.name, s.upkeep, price, PT.tierFor(st, 'div_breakeven')); }
+  return null;
+}
+function doneBrief() {
+  const q = ui.prob, T = st.today, p = q.p;
+  if (q.firstTry) T.bonus += 2;
+  let msg = '';
+  if (q.kind === 'staff') { const total = p.tier === 1 ? PT.crewsNeeded(st) + p.answer : p.answer; T.staff = total; T.staffSetByMath = true; msg = `Scheduled ${total} staff.`; }
+  if (q.kind === 'supplies') {
+    const cases = p.cases || p.answer; let buy = cases;
+    const afford = Math.max(0, Math.floor(st.cash / C.MEAL_CASE_COST)); if (buy > afford) buy = afford;
+    const cost = buy * C.MEAL_CASE_COST; st.cash -= cost; st.inv.meals += buy * C.MEAL_CASE; T.suppliesSpent += cost; if (cost) log(`Food supplies: ${buy} cases`, -cost);
+    msg = buy < cases ? `You could only afford ${buy} of ${cases} cases.` : `Ordered ${buy} cases (${money(cost)}).`;
+  }
+  q.doneButtons = `${msg ? `<span class="muted">${msg}</span>` : ''}<button class="btn primary" data-action="nextdecision">${T.di + 1 < T.plan.length ? 'Next decision' : 'Continue'}</button>`;
+}
+function viewBriefing() {
+  const T = st.today, ev = PT.eventInfo(T.event);
+  if (T.di < T.plan.length && (!ui.prob || ui.prob.ctx !== 'brief')) nextDecision();
+  const ride = T.event.rideId ? st.objects.find(o => o.id === T.event.rideId) : null;
+  const steps = T.plan.map((_, i) => `<i class="${i < T.di || (i === T.di && ui.prob && ui.prob.done) ? 'done' : ''}"></i>`).join('');
+  const body = T.di < T.plan.length && ui.prob ? `<h3>Decision ${T.di + 1} of ${T.plan.length}</h3>${probHTML()}`
+    : `<h3>Everything’s set</h3>${T.notes.map(n => `<p>${n}</p>`).join('')}<p>You’ve scheduled <b>${T.staff}</b> staff${T.staffSetByMath ? '' : ' (your managers set this)'} and have <b>${fmt(st.inv.meals)}</b> meals in stock.</p><button class="btn go big" data-action="runday">Run the day</button>`;
+  return `<section class="panel narrow"><div class="eventcard"><span class="evemoji">${ev.emoji}</span><div><h2>Day ${T.day}: ${ev.title}</h2><p>${ev.text}${ride ? ` Today it’s ${esc(ride.name)}.` : ''}</p></div></div>
+    <p class="forecastline">Gate forecast: <b class="num">${fmt(T.guests)}</b> guests at $${st.prices.admission} each, ${st.prices.model === 'pop' ? 'all rides included' : 'pay per ride'}.</p>
+    <div class="step" aria-hidden="true">${steps}</div>${body}</section>`;
+}
+function runDay() {
+  const T = st.today; if (ui.prob && !ui.prob.done) return;
+  const rep = PT.simulateDay(st, T);
+  st.cash += rep.cashChange; st.inv.meals -= rep.mealsSold; st.inv.merch -= rep.merchSold;
+  st.happiness = rep.happiness.after; st.daysRun++; st.totalProfit += rep.profit;
+  log(`Day ${T.day} operations (income − wages, upkeep, repairs)`, rep.cashChange);
+  st.history.unshift({ day: T.day, guests: rep.guests, admission: st.prices.admission, model: st.prices.model, profit: rep.profit, happiness: rep.happiness.after, event: rep.event.id });
+  if (T.prediction) st.research.predictions.push({ day: T.day, guests: T.prediction.guests, profit: T.prediction.profit, why: T.prediction.why, actualGuests: rep.guests, actualProfit: rep.profit, reflection: '' });
+  rep.audited = false;
+  st.lastReport = rep; st.today = null; st.day++; ui.showReport = true; ui.prob = null;
+  savePark(); render(); window.scrollTo({ top: 0 });
+}
+function viewReport() {
+  const r = st.lastReport, pred = st.research.predictions.find(p => p.day === r.day);
+  const lines = (arr, total, label) => `<table><thead><tr><th>${label}</th><th>How it was found</th><th class="r">Amount</th></tr></thead><tbody>${arr.map(l => `<tr><td>${l[0]}</td><td class="muted">${l[2]}</td><td class="r">${money(l[1])}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td></td><td class="r">${money(total)}</td></tr></tbody></table>`;
+  const hp = r.happiness.parts.filter(p => p[1] !== 0).map(p => `<tr><td>${p[0]}</td><td class="r">${p[1] > 0 ? '+' : ''}${p[1]}</td></tr>`).join('');
+  const audit = teacher.freq !== 'light' && !r.audited && !(ui.prob && ui.prob.ctx === 'audit');
+  return `<div class="report"><section class="panel"><p class="muted">${r.event.emoji} Day ${r.day}: ${r.event.title}</p><h2>${fmt(r.guests)} guests visited</h2>
+    <p class="profit ${r.profit >= 0 ? 'pos' : 'neg'}">${r.profit >= 0 ? '+' : ''}${money(r.profit)} <span>profit</span></p>
+    <div class="scroll">${lines(r.income, r.totalIn, 'Money in')}</div><div class="scroll">${lines(r.expenses, r.totalOut, 'Money out')}</div>
+    <p class="muted small">Profit = ${money(r.totalIn)} − ${money(r.totalOut)} = ${money(r.profit)}. Supplies were paid when you ordered them, so today’s cash changed by ${money(r.cashChange)}.</p>
+    ${audit ? `<div class="callout"><b>Optional: check the books.</b> Make sure a line is right and earn a star plus a $20,000 accuracy bonus.<div class="btns"><button class="btn" data-action="audit">Check the books</button></div></div>` : ''}
+    ${ui.prob && ui.prob.ctx === 'audit' ? probHTML() : ''}</section>
+    <div><section class="panel"><h3>How each ride did</h3><div class="scroll"><table><thead><tr><th>Ride</th><th class="r">Wanted to ride</th><th class="r">Rode</th><th class="r">Ticket income</th></tr></thead><tbody>
+      ${r.rows.map(x => `<tr class="${x.want > x.riders ? 'over' : ''}"><td>${x.emoji} ${esc(x.name)}${x.broken ? ' 🔧' : ''}</td><td class="r">${fmt(x.want)}</td><td class="r">${fmt(x.riders)}</td><td class="r">${st.prices.model === 'pop' && !x.price ? 'Included' : money(x.revenue)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small">Food: ${fmt(r.mealsSold)} of ${fmt(r.mealWant)} meals wanted were sold. Gifts: ${fmt(r.merchSold)} of ${fmt(r.merchWant)}.</p></section>
+    <section class="panel"><h3>Guest happiness: ${face(r.happiness.after)} ${r.happiness.before} → ${r.happiness.after}</h3><p class="muted small">Happiness moves part of the way toward today’s score of ${r.happiness.target}.</p><table class="compact"><tbody>${hp}</tbody></table></section>
+    ${r.notes.length ? `<section class="panel"><h3>What guests and managers noticed</h3>${r.notes.map(n => `<p>${n}</p>`).join('')}</section>` : ''}
+    ${pred ? `<section class="panel"><h3>Your prediction</h3><p>You predicted ${Number.isFinite(pred.guests) ? fmt(pred.guests) + ' guests' : ''}${Number.isFinite(pred.guests) && Number.isFinite(pred.profit) ? ' and ' : ''}${Number.isFinite(pred.profit) ? money(pred.profit) + ' profit' : ''}. Actual: ${fmt(pred.actualGuests)} guests, ${money(pred.actualProfit)}.</p><p class="muted small">Write a reflection in the Research Center’s prediction lab.</p></section>` : ''}
+    <div class="btns"><button class="btn go" data-action="plannext">Plan day ${st.day}</button><button class="btn" data-action="tab:build">Build more</button></div></div></div>`;
+}
+
+/* ---------- finances ---------- */
+function viewMoney() {
+  const h = st.history.slice(0, 14).reverse();
+  const max = Math.max(1, ...h.map(d => Math.abs(d.profit)));
+  const W = 560, H = 180, bw = h.length ? Math.min(36, (W - 20) / h.length - 6) : 0, mid = H / 2;
+  const chart = h.length ? `<svg viewBox="0 0 ${W} ${H + 24}" class="chart" role="img" aria-label="Profit for the last ${h.length} days"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" class="axis"/>
+    ${h.map((d, i) => { const bh = Math.max(1, Math.abs(d.profit) / max * (mid - 8)), x = 10 + i * ((W - 20) / h.length); return `<rect x="${x}" y="${d.profit >= 0 ? mid - bh : mid}" width="${bw}" height="${bh}" class="${d.profit >= 0 ? 'barp' : 'barn'}"><title>Day ${d.day}: ${money(d.profit)}</title></rect><text x="${x + bw / 2}" y="${H + 16}" class="tick">${d.day}</text>`; }).join('')}</svg>` : '<p class="muted">Run your first day to see a profit chart.</p>';
+  const upkeep = st.objects.reduce((s, o) => s + PT.objStats(o).upkeep, 0) * (st.mode === 'challenge' ? 1.5 : 1);
+  return `<div class="money"><section class="panel"><h2>Financial dashboard</h2>
+    <div class="kpis"><div><span class="lbl">Cash</span><b class="${st.cash < 0 ? 'neg' : ''}">${money(st.cash)}</b></div><div><span class="lbl">Total profit</span><b>${money(st.totalProfit)}</b></div><div><span class="lbl">Days run</span><b>${st.daysRun}</b></div><div><span class="lbl">Daily upkeep now</span><b>${money(Math.round(upkeep))}</b></div></div>
+    ${st.cash < 0 ? '<p class="warnline">Your park is in debt. You can keep running days, but you can’t buy anything until cash is above $0. Try lowering costs or changing prices.</p>' : ''}
+    <h3>Profit by day</h3>${chart}${st.lastReport ? '<div class="btns"><button class="btn" data-action="lastreport">Open the last day’s report</button></div>' : ''}</section>
+    <section class="panel"><h3>Day by day</h3>${st.history.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th class="r">Guests</th><th>Ticket plan</th><th class="r">Admission</th><th class="r">Profit</th><th class="r">Happiness</th></tr></thead><tbody>
+      ${st.history.slice(0, 60).map(d => `<tr><td>${d.day}</td><td class="r">${fmt(d.guests)}</td><td>${d.model === 'ppr' ? 'Pay per ride' : 'All included'}</td><td class="r">$${d.admission}</td><td class="r">${money(d.profit)}</td><td class="r">${d.happiness}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No days yet.</p>'}</section>
+    <section class="panel"><h3>Inventory</h3><dl class="facts"><dt>Meals</dt><dd>${fmt(st.inv.meals)}</dd><dt>Gifts and photos</dt><dd>${fmt(st.inv.merch)}</dd></dl></section>
+    <section class="panel"><h3>Every purchase and payday</h3>${st.ledger.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>What happened</th><th class="r">Amount</th></tr></thead><tbody>${st.ledger.slice(0, 80).map(l => `<tr><td>${l.day}</td><td>${esc(l.text)}</td><td class="r">${l.amt >= 0 ? '+' : ''}${money(l.amt)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing yet.</p>'}</section></div>`;
+}
+
+/* ---------- challenge center ---------- */
+const FOCI = { mixed: 'Mixed', '5.NR.2.1': 'Multiplying', '5.NR.2.2': 'Dividing', '5.NR.5.1': 'Expressions', open: 'Open-ended' };
+function viewCenter() {
+  const assigned = teacher.assigned.map(a => ({ ...a, done: st.math.assignedDone[a.id] || 0 })).filter(a => a.done < a.count);
+  const masteryRows = Object.entries(SKILLS).map(([k, s]) => { const m = PT.mastery(st, k); return `<tr><td>${s.label}</td><td>${s.std}</td><td>Level ${m.tier}</td><td class="r">${m.attempts}</td><td>${PT.isMastered(st, k) ? '✅ Mastered' : ''}</td></tr>`; }).join('');
+  const active = ui.prob && ui.prob.ctx === 'center';
+  return `<div class="center"><div><section class="panel"><h2>Math Challenge Center</h2><p>Optional practice for park rewards. A first-try answer earns a star and ${money(10000)} per level. Correct after hints earns ${money(5000)}. Problems get deeper as you show mastery.</p>
+      ${assigned.length ? `<h3>Assigned by your teacher</h3>${assigned.map(a => `<div class="row-card"><div><b>${SKILLS[a.skill].label}</b><span class="muted"> ${a.done} of ${a.count} done${a.note ? '. ' + esc(a.note) : ''}</span></div><button class="btn small primary" data-action="assign:${a.id}">Start</button></div>`).join('')}` : ''}
+      <p class="lbl">Choose a focus</p><div class="subtabs">${Object.entries(FOCI).map(([k, l]) => `<button class="subtab${ui.centerFocus === k ? ' on' : ''}" data-action="focus:${k}">${l}</button>`).join('')}</div>
+      <div class="btns"><button class="btn go" data-action="newchallenge">${active ? 'Skip to a new challenge' : 'Start a challenge'}</button></div></section>
+      ${active ? `<section class="panel">${probHTML()}</section>` : ''}</div>
+    <section class="panel"><h3>Your skill levels</h3><div class="scroll"><table class="compact"><thead><tr><th>Skill</th><th>Standard</th><th>Level</th><th class="r">Tries</th><th></th></tr></thead><tbody>${masteryRows}</tbody></table></div>
+      <p class="muted small">Two first-try answers in a row move you up a level. Higher levels add more steps and more reasoning.</p></section></div>`;
+}
+function newChallenge(skillForced, assignId) {
+  let skill = skillForced;
+  if (!skill) { if (ui.centerFocus === 'open') skill = PT.pick(['open_budget', 'open_strategies']); else skill = PT.pickSkill(st, ui.centerFocus === 'mixed' ? {} : { std: ui.centerFocus }); }
+  startProblem(PT.makeProblem(st, skill), 'center', { assignId }); render();
+  const f = document.querySelector('.prob input'); if (f) f.focus();
+}
+function doneCenter() {
+  const q = ui.prob; let reward = q.firstTry ? 10000 * q.p.tier : q.ok ? 5000 : 0;
+  if (reward) { st.cash += reward; log(`Challenge Center reward`, reward); }
+  if (q.assignId) st.math.assignedDone[q.assignId] = (st.math.assignedDone[q.assignId] || 0) + 1;
+  q.doneButtons = `${reward ? `<span class="good">+${money(reward)} for your park</span>` : ''}<button class="btn primary" data-action="${q.assignId ? 'assign:' + q.assignId : 'newchallenge'}">Next challenge</button>`;
+}
+
+/* ---------- land, contract, audit (modal problems) ---------- */
+function startLand(k) {
+  if (st.cash <= 0) { toast('You need money in the bank before buying land.'); return; }
+  const z = PT.ZONES[k], perPlot = PT.ri(z.price[0] * 4, z.price[1] * 4) * 250;
+  startProblem(PT.PARK.land(k, perPlot, PT.tierFor(st, 'mul_multistep')), 'land', { zone: k, perPlot });
+  ui.modal = { type: 'prob', title: `Buying the ${z.name.toLowerCase()}` }; renderModal();
+}
+function doneLand() {
+  const q = ui.prob, total = q.p.answer;
+  q.doneButtons = st.cash >= total ? `<button class="btn go" data-action="buyland">Buy it for ${money(total)}</button><button class="btn" data-action="closemodal">Not now</button>`
+    : `<span class="bad">You have ${money(st.cash)}. Come back when you’ve earned ${money(total - st.cash)} more.</span><button class="btn" data-action="closemodal">Close</button>`;
+}
+function doneContract() {
+  const q = ui.prob, reward = q.firstTry ? 25000 : q.ok ? 10000 : 0;
+  if (reward) { st.cash += reward; log('Builder’s bill rebate', reward); }
+  q.doneButtons = `${reward ? `<span class="good">The builder fixed the bill. +${money(reward)}</span>` : ''}<button class="btn primary" data-action="closemodal">Back to building</button>`;
+}
+function doneAudit() {
+  const q = ui.prob, reward = q.ok ? 20000 : 0; st.lastReport.audited = true;
+  if (reward) { st.cash += reward; log('Bookkeeping accuracy bonus', reward); }
+  q.doneButtons = reward ? `<span class="good">Books verified. +${money(reward)}</span>` : '';
+}
+
+/* ---------- research ---------- */
+const MISSIONS = [
+  { id: 'pricing', title: 'One price or pay per ride?', prompt: 'Some real parks charge one admission price that includes rides. Others charge for each ride. Research how two real parks charge guests.', guide: ['What does each park charge, and what does the price include?', 'Why might a park choose each plan?'], test: 'Run one day with “All rides included” and one with “Pay per ride.” Keep everything else the same. Compare guests, income and profit.' },
+  { id: 'popular', title: 'What makes a ride popular?', prompt: 'Research one famous ride or one kind of ride. Find out why people line up for it.', guide: ['What is special about it (speed, height, theme, story)?', 'How many riders can it carry, if you can find out?'], test: 'Upgrade or add a ride and compare its riders before and after.' },
+  { id: 'lines', title: 'How do parks shorten lines?', prompt: 'Research ways real parks handle long lines.', guide: ['What ideas do parks use?', 'Which idea is most like something you can do in your park?'], test: 'Find a ride where guests gave up waiting. Change something and compare the next day.' },
+  { id: 'food', title: 'Feeding a crowd', prompt: 'Research how restaurants or parks plan how much food to buy.', guide: ['What information do they use to plan?', 'What happens if they buy too much or too little?'], test: 'Plan a food order using division, run a day and check how many meals were sold or left.' },
+  { id: 'jobs', title: 'Who works at a theme park?', prompt: 'Research the different jobs at a theme park.', guide: ['List at least four jobs and what each person does.', 'Which jobs keep guests safe?'], test: 'Compare a day where you schedule exactly the staff you need to a day where you schedule fewer. What changes?' },
+  { id: 'safety', title: 'Why do rides need maintenance?', prompt: 'Research how and why amusement rides are inspected and maintained.', guide: ['Who checks rides, and how often?', 'Why might a park spend money on maintenance even when nothing is broken?'], test: 'Look at your daily upkeep. Which attraction costs the most to keep running for each rider it carries?' },
+  { id: 'own', title: 'Your own investigation', prompt: 'Choose a question about theme parks or businesses that you want to answer.', guide: ['What’s your question?', 'Where will you look for reliable information?'], test: 'Plan a test in your park that connects to your question.' }
+];
+function viewResearch() {
+  const m = st.research.missions, sel = MISSIONS.find(x => x.id === ui.mission);
+  const list = MISSIONS.map(x => `<button class="item${ui.mission === x.id ? ' on' : ''}" data-action="mission:${x.id}"><span class="em">${m[x.id] && m[x.id].done ? '✅' : '🔎'}</span><span><b>${x.title}</b><small>${m[x.id] && m[x.id].done ? 'Complete' : m[x.id] ? 'In progress' : 'Not started'}</small></span></button>`).join('');
+  let detail = '<p class="muted">Pick a mission to start.</p>';
+  if (sel) { const d = m[sel.id] || {};
+    detail = `<h2>${sel.title}</h2><p>${sel.prompt}</p><ul>${sel.guide.map(g => `<li>${g}</li>`).join('')}</ul>
+      <label>What I found<textarea data-rf="found" rows="4">${esc(d.found || '')}</textarea></label>
+      <label>My sources (one per line: website, book or person)<textarea data-rf="sources" rows="3">${esc(d.sources || '')}</textarea></label>
+      <label>How I’ll use this in my park<textarea data-rf="apply" rows="2">${esc(d.apply || '')}</textarea></label>
+      <div class="callout"><b>Test it in your park.</b> ${sel.test}</div>
+      <label>My prediction<textarea data-rf="predict" rows="2">${esc(d.predict || '')}</textarea></label>
+      <label>What happened, and what I learned<textarea data-rf="result" rows="3">${esc(d.result || '')}</textarea></label>
+      <div class="btns"><button class="btn go" data-action="missiondone">${d.done ? 'Saved ✅' : 'Mark complete'}</button></div>`; }
+  const preds = st.research.predictions.slice().reverse();
+  return `<div class="research"><div><section class="panel"><h2>Research Center</h2><p class="muted small">All money, guests and ride numbers in this game are made up for practice. When you research real parks, write down where each fact came from. If you can’t find a fact, say so instead of guessing.</p><div class="shop">${list}</div></section>
+    <section class="panel"><h3>Prediction lab</h3>${preds.length ? preds.map((p, i) => { const k = st.research.predictions.length - 1 - i; return `<div class="pcard"><b>Day ${p.day}</b><p>Predicted ${Number.isFinite(p.guests) ? fmt(p.guests) + ' guests' : '—'}, ${Number.isFinite(p.profit) ? money(p.profit) : '—'}. Actual ${fmt(p.actualGuests)} guests, ${money(p.actualProfit)}.</p>${p.why ? `<p class="muted small">Why: ${esc(p.why)}</p>` : ''}<label>Reflection: why was it different, and what will you try next?<textarea data-refl="${k}" rows="2">${esc(p.reflection || '')}</textarea></label></div>`; }).join('') : '<p class="muted">Make a prediction before opening the gates and it will show up here.</p>'}</section></div>
+    <section class="panel">${detail}</section></div>`;
+}
+
+/* ---------- achievements ---------- */
+const ACH = [
+  { id: 'first_ride', icon: '🎢', name: 'Grand plans', desc: 'Build your first ride.', reward: 20000, test: s => s.objects.some(PT.isRide) },
+  { id: 'connected', icon: '🟫', name: 'Path finder', desc: 'Connect 5 attractions to the entrance.', reward: 25000, test: s => PT.reach(s).size >= 5 },
+  { id: 'opening', icon: '🎟️', name: 'Grand opening', desc: 'Run your first day.', reward: 20000, test: s => s.daysRun >= 1 },
+  { id: 'profit', icon: '💰', name: 'In the black', desc: 'Earn a profit on a day.', reward: 30000, test: s => s.history.some(h => h.profit > 0) },
+  { id: 'comeback', icon: '📈', name: 'Comeback', desc: 'Earn a profit the day after a loss.', reward: 50000, test: s => s.history.some((h, i) => i + 1 < s.history.length && h.profit > 0 && s.history[i + 1].profit < 0) },
+  { id: 'crowd', icon: '😄', name: 'Crowd pleaser', desc: 'Reach 85 guest happiness.', reward: 60000, test: s => s.happiness >= 85 },
+  { id: 'fullhouse', icon: '👥', name: 'Full house', desc: 'Welcome 8,000 guests in one day.', reward: 80000, test: s => s.history.some(h => h.guests >= 8000) },
+  { id: 'land', icon: '🗺️', name: 'Land baron', desc: 'Buy new land.', reward: 40000, test: s => s.land.north || s.land.east },
+  { id: 'upgrade', icon: '⭐', name: 'Top of the line', desc: 'Upgrade an attraction to level 3.', reward: 50000, test: s => s.objects.some(o => o.level === 3) },
+  { id: 'remainder', icon: '🧩', name: 'Remainder ranger', desc: 'Solve 5 remainder problems on the first try.', reward: 50000, test: s => s.math.log.filter(l => ['div_roundup', 'div_drop', 'div_leftover'].includes(l.skill) && l.firstTry).length >= 5 },
+  { id: 'expr', icon: '🧮', name: 'Expression engineer', desc: 'Solve 5 expression problems.', reward: 50000, test: s => s.math.log.filter(l => l.std === '5.NR.5.1' && l.ok).length >= 5 },
+  { id: 'defender', icon: '🗣️', name: 'Strategy defender', desc: 'Explain your thinking on 3 problems.', reward: 40000, test: s => s.math.log.filter(l => (l.expl || '').trim().length >= 25).length >= 3 },
+  { id: 'streak', icon: '🔥', name: 'On a roll', desc: 'Get 5 first-try answers in a row.', reward: 60000, test: s => { let n = 0; for (const l of s.math.log) { n = l.firstTry ? n + 1 : 0; if (n >= 5) return true; } return false; } },
+  { id: 'master', icon: '🎓', name: 'Skill master', desc: 'Master any skill (level 3 with a streak).', reward: 75000, test: s => Object.keys(SKILLS).some(k => PT.isMastered(s, k)) },
+  { id: 'research', icon: '🔎', name: 'Researcher', desc: 'Complete 2 research missions.', reward: 40000, test: s => Object.values(s.research.missions).filter(m => m && m.done).length >= 2 },
+  { id: 'scientist', icon: '🧪', name: 'Park scientist', desc: 'Reflect on 3 predictions.', reward: 40000, test: s => s.research.predictions.filter(p => (p.reflection || '').trim().length >= 15).length >= 3 }
+];
+function checkAchievements() {
+  if (!st) return;
+  for (const a of ACH) if (!st.achievements[a.id] && a.test(st)) {
+    st.achievements[a.id] = Date.now(); st.cash += a.reward; st.ledger.unshift({ day: st.day, text: `Achievement: ${a.name}`, amt: a.reward });
+    setTimeout(() => toast(`${a.icon} Achievement: ${a.name}! +${money(a.reward)}`), 300);
+  }
+}
+function viewAwards() {
+  const locked = Object.keys(CATALOG).filter(k => CATALOG[k].unlock && typeAvailable(k));
+  return `<div class="awards"><section class="panel"><h2>Achievements</h2><div class="badges">${ACH.map(a => `<div class="badge${st.achievements[a.id] ? ' got' : ''}"><span class="be">${st.achievements[a.id] ? a.icon : '🔒'}</span><b>${a.name}</b><small>${a.desc}</small><small class="muted">Reward ${money(a.reward)}</small></div>`).join('')}</div></section>
+    <section class="panel"><h3>Unlockable attractions</h3>${locked.map(k => { const u = PT.unlockState(st, k); return `<p>${u.open ? CATALOG[k].emoji : '🔒'} <b>${CATALOG[k].name}</b>: ${u.open ? 'unlocked' : u.need}</p>`; }).join('')}
+      <h3>Land</h3><p>${st.land.north ? '✅' : '🔒'} North field</p><p>${st.land.east ? '✅' : '🔒'} East meadow</p></section></div>`;
+}
+
+/* ---------- teacher dashboard ---------- */
+function headerTeacher() { return `<div class="brand"><h1>Teacher dashboard</h1><p>Data stays on this computer unless you download it.</p></div><button class="btn small" data-action="closeteacher">Back to the game</button>`; }
+function parkSummary(p) {
+  const s = PT.summary(p);
+  const expl = p.math.log.filter(l => (l.expl || '').trim()).slice(-8).reverse().map(l => ({ skill: l.skill, text: l.expl, ok: l.ok }));
+  return { id: p.id, playerCode: p.playerCode, parkName: p.parkName, daysRun: p.daysRun, updated: p.updated, std: s.by, mis: s.mis, mastered: s.mastered, time: p.time, total: s.total,
+    skills: Object.fromEntries(Object.keys(SKILLS).map(k => { const m = PT.mastery(p, k); return [k, { tier: m.tier, attempts: m.attempts, first: m.first }]; })), expl };
+}
+function allSummaries() {
+  const local = readIndex().map(e => { try { return { ...parkSummary(PT.validatePark(JSON.parse(lsGet(STORE.slot + e.id)))), source: 'This computer' }; } catch (er) { return null; } }).filter(Boolean);
+  return local.concat(teacher.imported.map(x => ({ ...x, source: 'Imported file' })));
+}
+const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+const mins = s => Math.round((s || 0) / 60);
+function viewTeacher() {
+  if (!ui.tAuth) {
+    return `<section class="panel narrow"><h2>${teacher.pin ? 'Enter your teacher PIN' : 'Create a teacher PIN'}</h2>
+      <p class="muted small">${teacher.pin ? '' : 'The PIN keeps students out of settings on this computer. It’s a simple lock, not strong security.'}</p>
+      <label>PIN (4–8 digits)<input id="tpin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      <div class="btns"><button class="btn go" data-action="tpin">${teacher.pin ? 'Open dashboard' : 'Save PIN and open'}</button><button class="btn" data-action="closeteacher">Cancel</button></div></section>`;
+  }
+  const tabs = [['progress', 'Student progress'], ['settings', 'Settings'], ['assign', 'Assign challenges'], ['files', 'Class files']];
+  let body = '';
+  if (ui.tTab === 'progress') body = teacherProgress();
+  else if (ui.tTab === 'settings') body = teacherSettings();
+  else if (ui.tTab === 'assign') body = teacherAssign();
+  else body = teacherFiles();
+  return `<div class="subtabs bigtabs">${tabs.map(([k, l]) => `<button class="subtab${ui.tTab === k ? ' on' : ''}" data-action="ttab:${k}">${l}</button>`).join('')}</div>${body}`;
+}
+function teacherProgress() {
+  const all = allSummaries();
+  if (!all.length) return `<section class="panel"><p class="muted">No student parks on this computer yet. Students can also download save files for you to load under Class files.</p></section>`;
+  const sel = all.find(s => s.id === ui.tSel) || all[0];
+  const tt = sel.time || {}, play = (tt.build || 0) + (tt.manage || 0), math = tt.math || 0, rs = tt.research || 0, tot = play + math + rs || 1;
+  const misRows = Object.entries(sel.mis || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${MIS[k] || k}</td><td class="r">${n}</td></tr>`).join('');
+  return `<section class="panel"><label>Student<select id="tsel">${all.map(s => `<option value="${s.id}" ${s.id === sel.id ? 'selected' : ''}>${esc(s.playerCode || 'No code')}: ${esc(s.parkName)} (${s.source})</option>`).join('')}</select></label>
+    <div class="btns"><button class="btn" data-action="treporthtml">Download printable report</button><button class="btn" data-action="treportcsv">Download class CSV</button></div></section>
+    <div id="printable" class="teachergrid">
+    <section class="panel"><h2>${esc(sel.playerCode || 'No code')}: ${esc(sel.parkName)}</h2><p class="muted small">${sel.daysRun} day${sel.daysRun === 1 ? '' : 's'} run, ${sel.total} math problems attempted.</p>
+      <h3>Standards</h3><div class="scroll"><table><thead><tr><th>Standard</th><th class="r">Attempted</th><th class="r">First-try accuracy</th><th class="r">Eventually correct</th></tr></thead><tbody>
+      ${Object.entries(STANDARDS).map(([k, l]) => { const b = sel.std[k] || { attempts: 0, first: 0, solved: 0 }; return `<tr><td><b>${k}</b> ${l}</td><td class="r">${b.attempts}</td><td class="r">${pct(b.first, b.attempts)}</td><td class="r">${pct(b.solved, b.attempts)}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="muted small">First-try accuracy (no hints) is the best evidence of independent mastery. Play time and park profit are not evidence of mastery.</p>
+      <h3>Skills</h3><div class="scroll"><table class="compact"><thead><tr><th>Skill</th><th>Level</th><th class="r">Tries</th><th class="r">First try</th><th></th></tr></thead><tbody>
+      ${Object.entries(SKILLS).map(([k, s]) => { const m = sel.skills[k] || { tier: 1, attempts: 0, first: 0 }; return `<tr><td>${s.label}</td><td>${m.tier}</td><td class="r">${m.attempts}</td><td class="r">${pct(m.first, m.attempts)}</td><td>${(sel.mastered || []).includes(k) ? '✅' : ''}</td></tr>`; }).join('')}</tbody></table></div></section>
+    <section class="panel"><h3>Common misconceptions</h3>${misRows ? `<table class="compact"><tbody>${misRows}</tbody></table>` : '<p class="muted">None recorded yet.</p>'}
+      <h3>Time spent</h3><div class="timebar"><span class="tb-play" style="width:${play / tot * 100}%"></span><span class="tb-math" style="width:${math / tot * 100}%"></span><span class="tb-res" style="width:${rs / tot * 100}%"></span></div>
+      <p class="small">Building and managing ${mins(play)} min (${pct(play, tot)}), math ${mins(math)} min (${pct(math, tot)}), research ${mins(rs)} min (${pct(rs, tot)}). Target for ${FREQ[teacher.freq].label.toLowerCase()} setting: ${FREQ[teacher.freq].target}.</p>
+      <h3>Recent explanations</h3>${(sel.expl || []).length ? sel.expl.map(e => `<div class="pcard"><p class="muted small">${SKILLS[e.skill] ? SKILLS[e.skill].label : e.skill}${e.ok ? '' : ' (answer not correct)'}</p><p>${esc(e.text)}</p></div>`).join('') : '<p class="muted">No written explanations yet.</p>'}</section></div>`;
+}
+function teacherSettings() {
+  return `<section class="panel narrow"><h2>Settings for this computer</h2>
+    <p class="lbl">Math frequency</p><div class="seg3">${Object.entries(FREQ).map(([k, f]) => `<button class="segb ${teacher.freq === k ? 'on' : ''}" data-action="tfreq:${k}"><b>${f.label}</b><small>About ${f.target}. ${f.decisions} manager decision${f.decisions > 1 ? 's' : ''} a day${k === 'light' ? ', no optional bill checks' : ', plus optional bill and book checks'}.</small></button>`).join('')}</div>
+    <label>Starting challenge level for new parks<select id="ttier">${[1, 2, 3].map(n => `<option value="${n}" ${teacher.startTier === n ? 'selected' : ''}>Level ${n}${n === 1 ? ' (on-level start)' : n === 2 ? ' (more steps)' : ' (deepest reasoning)'}</option>`).join('')}</select></label>
+    <label>Starting budget for new parks ($)<input id="tbudget" type="number" min="500000" max="50000000" step="100000" value="${teacher.budget}"></label>
+    <label class="check"><input type="checkbox" id="tchal" ${teacher.allowChallenge ? 'checked' : ''}> Let students choose challenge mode</label>
+    <p class="lbl">Attractions students can build</p><div class="checks">${Object.keys(CATALOG).filter(k => CATALOG[k].cat !== 'decor').map(k => `<label class="check"><input type="checkbox" data-tavail="${k}" ${typeAvailable(k) ? 'checked' : ''}> ${CATALOG[k].emoji} ${CATALOG[k].name}</label>`).join('')}</div>
+    <div class="btns"><button class="btn go" data-action="tsave">Save settings</button></div>
+    <h3>Change PIN</h3><label>New PIN<input id="tnewpin" type="password" inputmode="numeric" maxlength="8"></label><button class="btn" data-action="tchangepin">Change PIN</button></section>`;
+}
+function teacherAssign() {
+  return `<section class="panel narrow"><h2>Assign challenges</h2><p class="muted small">Assignments appear at the top of every student’s Challenge Center on this computer.</p>
+    <label>Skill<select id="askill">${Object.entries(SKILLS).map(([k, s]) => `<option value="${k}">${s.std}: ${s.label}</option>`).join('')}</select></label>
+    <label>Number of problems<input id="acount" type="number" min="1" max="30" value="5"></label><label>Note to students (optional)<input id="anote" maxlength="80"></label>
+    <button class="btn go" data-action="aadd">Assign</button>
+    <h3>Current assignments</h3>${teacher.assigned.length ? teacher.assigned.map(a => `<div class="row-card"><div><b>${SKILLS[a.skill].label}</b><span class="muted"> ${a.count} problems${a.note ? '. ' + esc(a.note) : ''}</span></div><button class="btn small danger" data-action="adel:${a.id}">Remove</button></div>`).join('') : '<p class="muted">None.</p>'}</section>`;
+}
+function teacherFiles() {
+  return `<section class="panel narrow"><h2>Class files</h2><p>On shared computers, have students click <b>Download save</b> and turn in the file. Load files here to see their progress. Only a summary is kept, not the whole park.</p>
+    <label>Student save files<input type="file" id="tfiles" accept=".json,application/json" multiple></label>
+    <h3>Loaded summaries</h3>${teacher.imported.length ? teacher.imported.map(s => `<div class="row-card"><div><b>${esc(s.playerCode || 'No code')}</b><span class="muted"> ${esc(s.parkName)}, ${s.total} problems</span></div><button class="btn small danger" data-action="tdelimp:${s.id}">Remove</button></div>`).join('') : '<p class="muted">None loaded.</p>'}</section>`;
+}
+function classCSV() {
+  const rows = [['Player code', 'Park', 'Days run', 'Problems', ...Object.keys(STANDARDS).flatMap(k => [`${k} attempts`, `${k} first-try %`, `${k} eventually correct %`]), 'Skills mastered', 'Top misconception', 'Build+manage min', 'Math min', 'Research min']];
+  for (const s of allSummaries()) {
+    const top = Object.entries(s.mis || {}).sort((a, b) => b[1] - a[1])[0];
+    rows.push([s.playerCode, s.parkName, s.daysRun, s.total, ...Object.keys(STANDARDS).flatMap(k => { const b = s.std[k] || { attempts: 0, first: 0, solved: 0 }; return [b.attempts, b.attempts ? Math.round(b.first / b.attempts * 100) : '', b.attempts ? Math.round(b.solved / b.attempts * 100) : '']; }),
+      (s.mastered || []).map(k => SKILLS[k].label).join('; '), top ? MIS[top[0]] : '', mins((s.time.build || 0) + (s.time.manage || 0)), mins(s.time.math), mins(s.time.research)]);
+  }
+  return rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+}
+function reportHTML() {
+  const el = $('printable'); const css = `body{font-family:system-ui,sans-serif;color:#13223A;margin:24px}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:5px;text-align:left}.r{text-align:right}.muted{color:#566880}.panel{margin-bottom:20px}.timebar{display:none}.pcard{border:1px solid #ddd;padding:8px;margin:6px 0;border-radius:6px}`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Progress report</title><style>${css}</style></head><body><h1>Park Tycoon: Math Edition progress report</h1><p class="muted">Created ${new Date().toLocaleDateString()}</p>${el ? el.innerHTML : ''}</body></html>`;
+}
+
+/* ---------- modal ---------- */
+function renderModal() {
+  const m = ui.modal, ov = $('overlay'), md = $('modal');
+  if (!m) { ov.hidden = true; md.innerHTML = ''; return; }
+  ov.hidden = false;
+  if (m.type === 'prob') md.innerHTML = `<h2 id="mTitle">${m.title}</h2>${probHTML()}${ui.prob && !ui.prob.done ? '<div class="btns"><button class="btn" data-action="closemodal">Cancel</button></div>' : ''}`;
+  else if (m.type === 'offer') md.innerHTML = `<h2 id="mTitle">Check the builder’s bill? (optional)</h2><p>The builder sent a bill for ${esc(m.ride)}. Builders sometimes make mistakes. Check one part of the bill and earn a rebate of up to ${money(25000)}.</p><div class="btns"><button class="btn go" data-action="contract">Check the bill</button><button class="btn" data-action="closemodal">No thanks, keep building</button></div>`;
+  else if (m.type === 'info') md.innerHTML = `<h2 id="mTitle">${m.title}</h2><p>${m.body}</p><div class="btns"><button class="btn primary" data-action="closemodal">OK</button></div>`;
+  else if (m.type === 'copy') md.innerHTML = `<h2 id="mTitle">${m.title}</h2><p>Downloading isn’t available here. Copy this code and keep it somewhere safe, like a document. Paste it on the start screen to load your park.</p><textarea id="copybox" rows="8" readonly>${esc(m.text)}</textarea><div class="btns"><button class="btn go" data-action="copycode">Copy</button><button class="btn" data-action="closemodal">Close</button></div>`;
+  const f = md.querySelector('input:not([disabled]),textarea,button'); if (f) f.focus();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const cell = e.target.closest('[data-cell]');
+  if (cell && st && !ui.teacher) { if (ui.tool && (ui.tool.kind === 'path' || ui.tool.kind === 'unpath')) { flushPaths(); return; } ui.focus = Number(cell.dataset.cell); cellAction(ui.focus); return; }
+  const el = e.target.closest('[data-action]'); if (!el) return;
+  const s = el.dataset.action, i = s.indexOf(':'), a = i < 0 ? s : s.slice(0, i), arg = i < 0 ? '' : s.slice(i + 1);
+  act(a, arg, el);
+});
+function act(a, arg) {
+  switch (a) {
+    case 'tab': ui.tab = arg; ui.tool = null; if (ui.prob && ((ui.prob.ctx === 'center' && arg !== 'center') || ui.prob.ctx === 'audit')) ui.prob = null; render(); window.scrollTo({ top: 0 }); break;
+    case 'home': if (st) savePark(); st = null; ui.prob = null; render(); break;
+    case 'load': loadPark(arg); break;
+    case 'delpark': if (confirm('Delete this park from this computer? Download a save first if you want to keep it.')) { lsDel(STORE.slot + arg); writeIndex(readIndex().filter(x => x.id !== arg)); render(); } break;
+    case 'nptheme': readNew(); ui.newPark.theme = arg; render(); break;
+    case 'npmode': readNew(); ui.newPark.mode = arg; render(); break;
+    case 'newpark': { readNew(); const np = ui.newPark; if (!np.name) { toast('Give your park a name.'); $('npName').focus(); return; }
+      st = PT.freshPark({ playerCode: np.code, parkName: np.name, theme: np.theme, mode: np.mode, budget: teacher.budget, startTier: np.mode === 'challenge' ? Math.max(2, teacher.startTier) : teacher.startTier });
+      ui.newPark = { theme: 'jungle', mode: 'standard' }; Object.assign(ui, { tab: 'build', tool: null, sel: null, prob: null, showReport: false });
+      savePark(); render(); ui.modal = { type: 'info', title: 'Welcome, park owner!', body: `You have ${money(st.cash)}. Here’s how to start: <br>1. Open <b>Paths and land</b> and lay a path from the entrance 🎪.<br>2. Build rides, food and restrooms touching the path.<br>3. Add decorations to make guests happy.<br>4. Go to <b>Run the park</b> to set prices and open the gates.` }; renderModal(); break; }
+    case 'importcode': importText($('importCode').value.trim()); break;
+    case 'export': exportSave(); break;
+    case 'copycode': { const b = $('copybox'); b.select(); try { navigator.clipboard.writeText(b.value).then(() => toast('Copied.'), () => toast('Select the text and copy it.')); } catch (er) { toast('Select the text and copy it.'); } break; }
+    case 'shoptab': ui.shopTab = arg; render(); break;
+    case 'place': ui.tool = { kind: 'place', type: arg, rot: 0 }; ui.sel = null; render(); break;
+    case 'lockedinfo': toast(`${CATALOG[arg].name} is locked. ${PT.unlockState(st, arg).need} to unlock it.`); break;
+    case 'pathtool': ui.tool = { kind: 'path' }; ui.sel = null; render(); break;
+    case 'unpathtool': ui.tool = { kind: 'unpath' }; ui.sel = null; render(); break;
+    case 'cleartool': ui.tool = null; render(); break;
+    case 'rotatetool': rotateTool(); break;
+    case 'deselect': ui.sel = null; render(); break;
+    case 'color': { const o = st.objects.find(b => b.id === ui.sel); if (o) { o.color = arg === 'none' ? null : arg; savePark(); render(); } break; }
+    case 'upgrade': { const o = st.objects.find(b => b.id === ui.sel); const c = PT.upgradeCost(o); if (c === null) break; if (st.cash < c) { toast(`You need ${money(c)} to upgrade.`); break; } st.cash -= c; o.level++; o.invested += c; log(`Upgraded ${o.name} to level ${o.level}`, -c); savePark(); render(); toast(`${o.name} is now level ${o.level}.`); break; }
+    case 'rotate': { const o = st.objects.find(b => b.id === ui.sel); const fp = footprint(o.type, o.rot ? 0 : 1); const ok = PT.canPlace(st, fp.w, fp.h, o.x, o.y, o.id); if (!ok.ok) { toast('No room to rotate here. Try moving it first.'); break; } Object.assign(o, { w: fp.w, h: fp.h, rot: o.rot ? 0 : 1 }); savePark(); render(); break; }
+    case 'move': { const o = st.objects.find(b => b.id === ui.sel); ui.tool = { kind: 'move', id: o.id, rot: o.rot }; render(); break; }
+    case 'remove': { const o = st.objects.find(b => b.id === ui.sel); if (!o || !confirm(`Remove ${o.name}? You’ll get ${money(Math.floor(o.invested / 2))} back.`)) break; const back = Math.floor(o.invested / 2); st.objects = st.objects.filter(b => b.id !== o.id); st.cash += back; log(`Removed ${o.name} (half back)`, back); ui.sel = null; savePark(); render(); break; }
+    case 'land': startLand(arg); break;
+    case 'buyland': { const q = ui.prob, total = q.p.answer; if (st.cash < total) { toast('Not enough cash.'); break; } st.cash -= total; st.land[q.zone] = true; log(`Bought the ${PT.ZONES[q.zone].name.toLowerCase()}`, -total); ui.prob = null; ui.modal = null; savePark(); render(); renderModal(); toast('New land unlocked!'); break; }
+    case 'contract': { const o = st.objects.find(b => b.id === ui.sel); startProblem(PT.PARK.contract(o ? o.name : 'your ride', PT.tierFor(st, 'mul_bulk')), 'contract'); ui.modal = { type: 'prob', title: 'Check the builder’s bill' }; renderModal(); break; }
+    case 'closemodal': if (ui.prob && ['land', 'contract'].includes(ui.prob.ctx)) ui.prob = null; ui.modal = null; renderModal(); render(); break;
+    case 'pcheck': probCheck(); break;
+    case 'phint': syncProb(); ui.prob.hint = Math.min(3, ui.prob.hint + 1); rerenderProb(); break;
+    case 'preveal': probReveal(); break;
+    case 'model': st.prices.model = arg; savePark(); render(); break;
+    case 'buysupplies': { const m = Math.max(0, Math.floor(PT.parseNumber($('buyMeals').value) || 0)), g = Math.max(0, Math.floor(PT.parseNumber($('buyMerch').value) || 0)); const cost = m * C.MEAL_CASE_COST + g * C.MERCH_CASE_COST;
+      if (!cost) { toast('Type how many cases to buy.'); break; } if (cost > st.cash) { toast(`That costs ${money(cost)}, but you have ${money(st.cash)}.`); break; }
+      st.cash -= cost; st.inv.meals += m * C.MEAL_CASE; st.inv.merch += g * C.MERCH_CASE; st.suppliesToday = (st.suppliesToday || 0) + cost; log(`Supplies: ${m} food cases, ${g} gift cases`, -cost); savePark(); render(); toast(`Bought supplies for ${money(cost)}.`); break; }
+    case 'autosupplies': { const est = PT.guestEstimate(st, null), dm = PT.demandModel(st, est, null); const need = Math.max(0, dm.mealsExpected - st.inv.meals), cases = Math.min(Math.ceil(need / C.MEAL_CASE), Math.floor(Math.max(0, st.cash) / C.MEAL_CASE_COST)); if (!cases) { toast('You have enough food for the expected crowd.'); break; }
+      const cost = cases * C.MEAL_CASE_COST; st.cash -= cost; st.inv.meals += cases * C.MEAL_CASE; st.suppliesToday = (st.suppliesToday || 0) + cost; log(`Manager ordered ${cases} food cases`, -cost); savePark(); render(); toast(`Your manager ordered ${cases} cases.`); break; }
+    case 'opengates': ui.predG = ($('predG') || {}).value; openGates(); break;
+    case 'nextdecision': st.today.di++; nextDecision(); savePark(); render(); break;
+    case 'runday': runDay(); break;
+    case 'plannext': ui.showReport = false; ui.prob = null; render(); window.scrollTo({ top: 0 }); break;
+    case 'lastreport': ui.tab = 'operate'; ui.showReport = true; render(); break;
+    case 'audit': startProblem(PT.PARK.audit(st.lastReport, st.history[0] ? st.history[0].admission : st.prices.admission, PT.tierFor(st, 'expr_write')), 'audit'); render(); break;
+    case 'focus': ui.centerFocus = arg; render(); break;
+    case 'newchallenge': newChallenge(); break;
+    case 'assign': { const asg = teacher.assigned.find(x => x.id === arg); if (!asg || (st.math.assignedDone[arg] || 0) >= asg.count) { ui.prob = null; render(); toast('Assignment complete!'); break; } ui.tab = 'center'; newChallenge(asg.skill, arg); break; }
+    case 'mission': ui.mission = arg; render(); break;
+    case 'missiondone': { const m = st.research.missions[ui.mission] || {}; if (!(m.found || '').trim() || !(m.sources || '').trim()) { toast('Add what you found and at least one source first.'); break; } m.done = true; st.research.missions[ui.mission] = m; savePark(); render(); toast('Mission complete!'); break; }
+    case 'teacher': if (st) savePark(); ui.teacher = true; ui.tAuth = false; render(); setTimeout(() => { const p = $('tpin'); if (p) p.focus(); }, 0); break;
+    case 'closeteacher': ui.teacher = false; ui.tAuth = false; render(); break;
+    case 'tpin': { const v = $('tpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; } if (!teacher.pin) { teacher.pin = v; saveTeacher(); } if (v !== teacher.pin) { toast('That PIN doesn’t match.'); break; } ui.tAuth = true; render(); break; }
+    case 'ttab': ui.tTab = arg; render(); break;
+    case 'tfreq': teacher.freq = arg; saveTeacher(); render(); toast('Math frequency saved.'); break;
+    case 'tsave': { teacher.startTier = Number($('ttier').value) || 1; const b = Math.round(PT.parseNumber($('tbudget').value)); teacher.budget = Number.isFinite(b) ? PT.clamp(b, 500000, 50000000) : 5000000; teacher.allowChallenge = $('tchal').checked;
+      teacher.disabled = [...document.querySelectorAll('[data-tavail]')].filter(c => !c.checked).map(c => c.dataset.tavail); saveTeacher(); render(); toast('Settings saved. Budget and starting level apply to new parks.'); break; }
+    case 'tchangepin': { const v = $('tnewpin').value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('Use 4 to 8 digits.'); break; } teacher.pin = v; saveTeacher(); toast('PIN changed.'); render(); break; }
+    case 'aadd': { const sk = $('askill').value, n = PT.clamp(Math.round(PT.parseNumber($('acount').value) || 5), 1, 30); teacher.assigned.push({ id: 'a' + Date.now().toString(36), skill: sk, count: n, note: $('anote').value.slice(0, 80) }); saveTeacher(); render(); toast('Assigned.'); break; }
+    case 'adel': teacher.assigned = teacher.assigned.filter(x => x.id !== arg); saveTeacher(); render(); break;
+    case 'tdelimp': teacher.imported = teacher.imported.filter(x => x.id !== arg); saveTeacher(); render(); break;
+    case 'treportcsv': offerFile(`class-math-progress-${new Date().toISOString().slice(0, 10)}.csv`, classCSV()); break;
+    case 'treporthtml': offerFile(`progress-report-${new Date().toISOString().slice(0, 10)}.html`, reportHTML()); break;
+  }
+}
+function readNew() { const c = $('npCode'), n = $('npName'); if (c) ui.newPark.code = c.value.trim().slice(0, 12); if (n) ui.newPark.name = n.value.trim().slice(0, 30); }
+function rotateTool() { const t = ui.tool; if (!t || (t.kind !== 'place' && t.kind !== 'move')) return; t.rot = t.rot ? 0 : 1; render(); ui.refocus = true; previewAt(ui.focus); }
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.pf !== undefined || t.dataset.pexpl !== undefined) { syncProb(); return; }
+  if (t.dataset.rf && st) { const m = st.research.missions[ui.mission] || {}; m[t.dataset.rf] = t.value.slice(0, 3000); st.research.missions[ui.mission] = m; debounceSave(); }
+  if (t.dataset.refl !== undefined && st) { const p = st.research.predictions[Number(t.dataset.refl)]; if (p) { p.reflection = t.value.slice(0, 1000); debounceSave(); } }
+  if (t.id === 'predG') ui.predG = t.value; if (t.id === 'predP') ui.predP = t.value; if (t.id === 'predWhy') ui.predWhy = t.value;
+});
+let saveT; function debounceSave() { clearTimeout(saveT); saveT = setTimeout(savePark, 600); }
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.rename && st) { const o = st.objects.find(b => b.id === Number(t.dataset.rename)); const v = t.value.trim().slice(0, 24); if (o && v) { o.name = v; savePark(); render(); } }
+  if (t.dataset.price && st) { const v = PT.parseNumber(t.value), lim = { admission: [0, 150], food: [1, 40], merch: [1, 80] }[t.dataset.price]; if (Number.isFinite(v)) st.prices[t.dataset.price] = PT.clamp(Math.round(v), lim[0], lim[1]); savePark(); render(); }
+  if (t.dataset.ridep && st) { const v = PT.parseNumber(t.value); if (Number.isFinite(v)) st.prices.ride[t.dataset.ridep] = PT.clamp(Math.round(v), 0, 40); savePark(); render(); }
+  if (t.id === 'tsel') { ui.tSel = t.value; render(); }
+  if (t.id === 'importFile' && t.files[0]) { const r = new FileReader(); r.onload = () => importText(String(r.result)); r.readAsText(t.files[0]); }
+  if (t.id === 'tfiles' && t.files.length) {
+    let n = 0; const files = [...t.files];
+    files.forEach(f => { const r = new FileReader(); r.onload = () => { try { const p = PT.validatePark(JSON.parse(String(r.result))); const s = parkSummary(p); teacher.imported = teacher.imported.filter(x => x.id !== s.id); teacher.imported.push(s); n++; } catch (er) { toast(`${f.name}: ${er.message}`); }
+      if (f === files[files.length - 1]) setTimeout(() => { saveTeacher(); render(); toast(`Loaded ${n} file${n === 1 ? '' : 's'}.`); }, 50); }; r.readAsText(f); });
+  }
+});
+document.addEventListener('keydown', e => {
+  ui.lastInput = Date.now();
+  if (e.key === 'Escape') { if (ui.modal) { act('closemodal'); return; } if (ui.tool) { ui.tool = null; render(); return; } }
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.pf !== undefined) { e.preventDefault(); probCheck(); return; }
+  if ((e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && ui.tool) { rotateTool(); return; }
+  const cell = e.target.closest && e.target.closest('[data-cell]');
+  if (cell && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault(); let { x, y } = cellAt(Number(cell.dataset.cell));
+    if (e.key === 'ArrowUp') y = Math.max(0, y - 1); if (e.key === 'ArrowDown') y = Math.min(C.ROWS - 1, y + 1); if (e.key === 'ArrowLeft') x = Math.max(0, x - 1); if (e.key === 'ArrowRight') x = Math.min(C.COLS - 1, x + 1);
+    const prev = document.querySelector(`[data-cell="${ui.focus}"]`); if (prev) prev.tabIndex = -1;
+    ui.focus = PT.idx(x, y); const nx = document.querySelector(`[data-cell="${ui.focus}"]`); if (nx) { nx.tabIndex = 0; nx.focus(); previewAt(ui.focus); }
+  }
+});
+document.addEventListener('pointerdown', e => {
+  ui.lastInput = Date.now();
+  const cell = e.target.closest && e.target.closest('[data-cell]');
+  if (cell && ui.tool && (ui.tool.kind === 'path' || ui.tool.kind === 'unpath')) { ui.painting = true; const i = Number(cell.dataset.cell); ui.focus = i; ui.tool.kind === 'path' ? addPath(i, true) : removePath(i); e.preventDefault(); }
+});
+document.addEventListener('pointerover', e => {
+  const cell = e.target.closest && e.target.closest('[data-cell]'); if (!cell) return; const i = Number(cell.dataset.cell);
+  if (ui.painting && ui.tool) { ui.tool.kind === 'path' ? addPath(i, false) : removePath(i); return; }
+  previewAt(i);
+});
+document.addEventListener('pointerup', () => { if (ui.painting) { ui.painting = false; flushPaths(); } });
+document.addEventListener('focusin', e => { const cell = e.target.closest && e.target.closest('[data-cell]'); if (cell) { ui.focus = Number(cell.dataset.cell); previewAt(ui.focus); } });
+document.addEventListener('keyup', e => { if ((e.key === 'Enter' || e.key === ' ') && ui.tool && (ui.tool.kind === 'path' || ui.tool.kind === 'unpath')) { const c = e.target.closest && e.target.closest('[data-cell]'); if (c) { const i = Number(c.dataset.cell); ui.tool.kind === 'path' ? addPath(i, true) : removePath(i); flushPaths(); } } });
+
+/* ---------- time tracking (active time only) ---------- */
+let tick = 0;
+setInterval(() => {
+  if (!st || ui.teacher || document.visibilityState !== 'visible' || Date.now() - ui.lastInput > 60000) return;
+  const cat = (ui.prob && !ui.prob.done) || ui.tab === 'center' ? 'math' : ui.tab === 'build' ? 'build' : ui.tab === 'research' ? 'research' : 'manage';
+  st.time[cat] += 5; if (++tick % 6 === 0) savePark();
+}, 5000);
+['mousemove', 'touchstart', 'scroll'].forEach(ev => document.addEventListener(ev, () => { ui.lastInput = Date.now(); }, { passive: true }));
+
+render();
+
+</script>
+</body>
+</html>
